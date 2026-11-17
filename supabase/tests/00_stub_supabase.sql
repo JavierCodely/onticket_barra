@@ -64,6 +64,27 @@ GRANT USAGE ON SCHEMA storage TO anon, authenticated, service_role;
 GRANT ALL ON storage.objects TO anon, authenticated, service_role;
 GRANT SELECT ON storage.buckets TO anon, authenticated, service_role;
 
+-- Vault minimo (Supabase lo trae activo): secretos con nombre unico,
+-- create_secret y la vista decrypted_secrets. Aca no cifra; en Supabase
+-- si. Sin permisos para los roles de la API, igual que en Supabase.
+CREATE SCHEMA IF NOT EXISTS vault;
+CREATE TABLE IF NOT EXISTS vault.secrets (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        text UNIQUE,
+    description text NOT NULL DEFAULT '',
+    secret      text NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION vault.create_secret(new_secret text, new_name text DEFAULT NULL,
+                                               new_description text DEFAULT '', new_key_id uuid DEFAULT NULL)
+RETURNS uuid LANGUAGE sql AS $$
+    INSERT INTO vault.secrets (name, description, secret) VALUES (new_name, new_description, new_secret) RETURNING id
+$$;
+CREATE OR REPLACE VIEW vault.decrypted_secrets AS
+    SELECT id, name, description, secret, secret AS decrypted_secret, created_at FROM vault.secrets;
+REVOKE ALL ON SCHEMA vault FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION vault.create_secret(text, text, text, uuid) FROM PUBLIC;
+
 -- Supabase trae la publicacion de Realtime (vacia, con lista de tablas).
 -- (En un Postgres de prueba sin wal_level=logical avisa: se silencia.)
 SET client_min_messages = error;

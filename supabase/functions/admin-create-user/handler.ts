@@ -8,7 +8,7 @@
 //
 // Las dependencias se inyectan para poder probar el flujo sin red
 // (handler_test.ts). index.ts las conecta con Supabase y bcrypt.
-import { corsHeaders, json, tokenBearer } from "../_shared/http.ts"
+import { corsHeaders, json, tokenBearer, conErrorInterno } from "../_shared/http.ts"
 import { type Pedido, validarPedido } from "./validar.ts"
 
 export type Actor = { actor_type: "platform_admin" | "user"; actor_id: string }
@@ -67,7 +67,7 @@ function respuestaPorErrorDeBase(error: ErrorBase, cors: Record<string, string>)
 }
 
 export function crearHandler(deps: Dependencias) {
-  return async function handler(req: Request): Promise<Response> {
+  return conErrorInterno("admin-create-user", deps.origenPanel, async function handler(req: Request): Promise<Response> {
     const cors = corsHeaders(deps.origenPanel)
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
@@ -104,7 +104,7 @@ export function crearHandler(deps: Dependencias) {
     let authCreado: string | null = null
     let detalle: Record<string, unknown>
 
-    if (pedido.role === "club_admin") {
+    if ("email" in pedido) {
       const creado = await deps.crearUsuarioAuth(pedido.email, pedido.password)
       if ("error" in creado) {
         return json({ error: "Ese email ya esta en uso o no es valido.", code: "duplicado" }, 409, cors)
@@ -156,12 +156,12 @@ export function crearHandler(deps: Dependencias) {
         id: insertado.id,
         full_name: pedido.full_name,
         role: pedido.role,
-        username: pedido.role === "club_admin" ? null : pedido.username,
-        email: pedido.role === "club_admin" ? pedido.email : null,
+        username: "username" in pedido ? pedido.username : null,
+        email: "email" in pedido ? pedido.email : null,
         active: true,
       },
       201,
       cors,
     )
-  }
+  })
 }

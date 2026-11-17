@@ -23,7 +23,7 @@ describe("dinero tal como llega de Supabase (numero)", () => {
     expect(formatearPorcentaje(3)).toBe("3 %")
     expect(formatearPorcentaje(1.25)).toBe("1,25 %")
     expect(describirImpuesto({ kind: "percentage", percentage: 3, fixed_amount: null })).toBe("3 %")
-    expect(describirImpuesto({ kind: "fixed", percentage: null, fixed_amount: 50 })).toBe("$50,00 por unidad")
+    expect(describirImpuesto({ kind: "fixed", percentage: null, fixed_amount: 50 })).toBe("$50,00 por venta")
     expect(valorEditable(3)).toBe("3")
     expect(valorEditable(1.5)).toBe("1.5")
     expect(valorEditable("3.0000")).toBe("3")

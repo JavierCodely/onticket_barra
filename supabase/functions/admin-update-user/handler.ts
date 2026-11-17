@@ -3,12 +3,12 @@
 // Reglas (CLAUDE.md, secciones 3 y 5):
 //   * Solo quien gestiona el club (can_manage_club con SU JWT) puede editar.
 //   * users solo se modifica por Edge Function: el panel no tiene UPDATE.
-//   * Se cambia nombre, rol (solo entre cajero y barra) y activo. El rol de
+//   * Se cambia nombre, rol (solo entre cajero, cajaRRPP y barra) y activo. El rol de
 //     un encargado no cambia. Nadie se desactiva a si mismo.
 //   * Si cambia el rol, la base quita la asignacion de caja o barra que ya
 //     no corresponde (archivo 15).
 //   * Toda edicion queda auditada ('user.updated'), sin secretos.
-import { corsHeaders, json, tokenBearer } from "../_shared/http.ts"
+import { corsHeaders, json, tokenBearer, conErrorInterno } from "../_shared/http.ts"
 import { type CambiosPersonal, validarEdicion } from "./validar.ts"
 
 export type Actor = { actor_type: "platform_admin" | "user"; actor_id: string }
@@ -17,7 +17,7 @@ export type ErrorBase = { code: string; message: string }
 export type Persona = {
   id: string
   full_name: string
-  role: "cashier" | "bartender" | "club_admin"
+  role: "cashier" | "cashier_rrpp" | "bartender" | "club_admin" | "cashier_online"
   active: boolean
   username: string | null
   email: string | null
@@ -53,7 +53,7 @@ function publica(p: Persona) {
 }
 
 export function crearHandler(deps: Dependencias) {
-  return async function handler(req: Request): Promise<Response> {
+  return conErrorInterno("admin-update-user", deps.origenPanel, async function handler(req: Request): Promise<Response> {
     const cors = corsHeaders(deps.origenPanel)
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
@@ -86,9 +86,9 @@ export function crearHandler(deps: Dependencias) {
     const actual = await deps.obtenerPersona(club_id, user_id)
     if (!actual) return json({ error: "Esa persona no es de este club.", code: "no_encontrado" }, 404, cors)
 
-    if (cambios.role && actual.role === "club_admin") {
+    if (cambios.role && (actual.role === "club_admin" || actual.role === "cashier_online")) {
       return json(
-        { error: "El rol de un encargado no se cambia. Crea otro usuario.", code: "invalido", errores: { role: "No se cambia." } },
+        { error: actual.role === "club_admin" ? "El rol de un encargado no se cambia. Crea otro usuario." : "El rol de una Caja online no se cambia. Crea otro usuario.", code: "invalido", errores: { role: "No se cambia." } },
         400,
         cors,
       )
@@ -133,5 +133,5 @@ export function crearHandler(deps: Dependencias) {
     if (auditoria.error) console.error("admin-update-user: fallo la auditoria", auditoria.error.code)
 
     return json(publica(actualizado), 200, cors)
-  }
+  })
 }

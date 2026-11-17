@@ -8,7 +8,7 @@
 -- * Sirve tambien para pasar de la version anterior del esquema
 --   (archivos 01 a 10, funciones en "public") a esta.
 -- * No toca los usuarios de Authentication ni el rol powersync_role.
--- * Despues: volver a ejecutar 01 a 22 (y 90 si queres datos demo).
+-- * Despues: volver a ejecutar 01 a 28 (y 90 si queres datos demo).
 --
 -- Al agregar una tabla, vista o funcion al esquema, sumarla aca.
 -- =====================================================================
@@ -29,6 +29,15 @@ DROP FUNCTION IF EXISTS public.club_activity_by_day(uuid, date, date);
 DROP FUNCTION IF EXISTS public.club_admin_names(uuid);
 
 DROP VIEW IF EXISTS
+    public.v_online_charge_issues,
+    public.v_online_charges,
+    public.v_bar_stock_transfer_issues,
+    public.v_pos_upload_issues,
+    public.v_bar_redemption_issues,
+    public.v_bar_redemptions,
+    public.v_rrpp_issues,
+    public.v_rrpp_daily_totals,
+    public.v_rrpp_night_totals,
     public.v_club_activity,
     public.v_sale_promotion_issues,
     public.v_promotions_status,
@@ -37,6 +46,9 @@ DROP VIEW IF EXISTS
     public.v_night_stock_summary,
     public.v_night_register_summary,
     public.v_sales_list,
+    public.v_club_daily_tax_totals,
+    public.v_night_tax_by_method,
+    public.v_night_tax_totals,
     public.v_sale_tax_issues,
     public.v_ticket_number_conflicts,
     public.v_sales_integrity_issues,
@@ -46,6 +58,11 @@ DROP VIEW IF EXISTS
     public.v_sale_item_financials;
 
 DROP TABLE IF EXISTS
+    public.online_charges,
+    public.mp_accounts,
+    public.bar_stock_transfers,
+    public.bar_redemptions,
+    public.qr_keys,
     public.club_settings,
     public.promotion_locations,
     public.sale_item_components,
@@ -59,6 +76,7 @@ DROP TABLE IF EXISTS
     public.stock_alerts,
     public.inventory_balances,
     public.inventory_movements,
+    public.sale_taxes,
     public.sale_item_taxes,
     public.sale_item_substitutions,
     public.sale_status_events,
@@ -85,7 +103,46 @@ DROP FUNCTION IF EXISTS public.club_staff_status(uuid);
 DROP FUNCTION IF EXISTS public.product_tax_preview(uuid, numeric, numeric);
 DROP FUNCTION IF EXISTS public.can_manage_club(uuid);
 
+-- Llaves privadas del QR guardadas en Vault (26)
+DO $$
+BEGIN
+    IF to_regclass('vault.secrets') IS NOT NULL THEN
+        DELETE FROM vault.secrets WHERE name LIKE 'onticket_qr_key:%';
+        DELETE FROM vault.secrets WHERE name LIKE 'onticket_mp_token:%' OR name LIKE 'onticket_mp_webhook:%';
+    END IF;
+END;
+$$;
+
 -- Funciones internas
+DROP FUNCTION IF EXISTS private.online_charge_cancel(uuid, uuid);
+DROP FUNCTION IF EXISTS private.online_charge_settle(uuid, uuid, text, text, text, text, numeric);
+DROP FUNCTION IF EXISTS private.online_charge_attach_order(uuid, uuid, text, text);
+DROP FUNCTION IF EXISTS private.online_bar_stock(uuid, uuid);
+DROP FUNCTION IF EXISTS private.online_charge_create(uuid, uuid, jsonb, numeric);
+DROP FUNCTION IF EXISTS private.online_sale_create(uuid, uuid);
+DROP FUNCTION IF EXISTS private.online_charge_guard();
+DROP FUNCTION IF EXISTS private.online_taxes(uuid, numeric, numeric, numeric);
+DROP FUNCTION IF EXISTS private.online_quote(uuid, uuid, jsonb, timestamptz);
+DROP FUNCTION IF EXISTS private.online_cashier(uuid);
+DROP FUNCTION IF EXISTS private.mp_credentials_for(uuid);
+DROP FUNCTION IF EXISTS private.mp_account_disconnect(uuid, text, uuid);
+DROP FUNCTION IF EXISTS private.mp_account_install(uuid, text, text, boolean, text, text, text, uuid);
+DROP FUNCTION IF EXISTS private.mp_account_guard();
+DROP FUNCTION IF EXISTS private.users_online_role_fixed();
+DROP FUNCTION IF EXISTS private.bar_redemption_stamp_night();
+DROP FUNCTION IF EXISTS private.bar_stock_transfer_apply();
+DROP FUNCTION IF EXISTS private.bar_stock_transfer_check();
+DROP FUNCTION IF EXISTS private.sale_item_stamp_catalog_cost();
+DROP FUNCTION IF EXISTS private.pos_login_attempt(uuid, boolean);
+DROP FUNCTION IF EXISTS private.pos_login_reserve(uuid);
+DROP FUNCTION IF EXISTS private.qr_keys_retire_on_register_off();
+DROP FUNCTION IF EXISTS private.qr_private_keys_for(uuid, uuid);
+DROP FUNCTION IF EXISTS private.qr_key_install(uuid, text, uuid, text, text, boolean, text, uuid);
+DROP FUNCTION IF EXISTS private.qr_key_guard();
+DROP FUNCTION IF EXISTS private.sale_apply_waiting_redemptions();
+DROP FUNCTION IF EXISTS private.bar_redemption_apply();
+DROP FUNCTION IF EXISTS private.bar_redemption_check();
+DROP FUNCTION IF EXISTS private.sale_stamp_rrpp();
 DROP FUNCTION IF EXISTS private.club_settings_audit();
 DROP FUNCTION IF EXISTS private.club_default_settings();
 DROP FUNCTION IF EXISTS private.platform_admin_audit();

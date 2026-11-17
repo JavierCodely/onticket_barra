@@ -6,3 +6,7 @@
 .env
 .env.*
 !.env.example
+
+# Llaves generadas a mano (nunca al repositorio)
+*.env
+jwk.json

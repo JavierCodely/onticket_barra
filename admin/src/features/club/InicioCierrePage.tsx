@@ -18,6 +18,7 @@ import {
   listarUbicaciones,
   nombresAdministradores,
   recargasDeNoche,
+  vendidoDeNoche,
   type Categoria,
   type Club,
   type FotoStock,
@@ -41,7 +42,8 @@ type DatosNoche = { fotos: FotoStock[]; recargas: Recarga[]; saldos: Saldo[] }
 const SIN_DATOS: DatosNoche = { fotos: [], recargas: [], saldos: [] }
 
 // Por noche y por barra: lo que habia al iniciar, lo que se recargo durante
-// la noche y lo que quedo al parar (o lo que hay ahora, si sigue en curso).
+// la noche, lo que se vendio y lo que quedo al parar (o lo que hay ahora, si
+// sigue en curso).
 export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
   const [noches, setNoches] = useState<Noche[]>([])
   const [productos, setProductos] = useState<Producto[]>([])
@@ -58,6 +60,9 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
   const [cargandoNoche, setCargandoNoche] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [detalle, setDetalle] = useState<FilaInicioCierre | null>(null)
+  // Vendido por producto en la barra elegida (sin cache; Actualizar relee).
+  const [vendidos, setVendidos] = useState<Map<string, number>>(new Map())
+  const [errorVendido, setErrorVendido] = useState(false)
 
   const jornada = useCallback(
     (n: Noche) => jornadaDe(n.started_at, club.timezone, club.business_day_start_hour),
@@ -158,12 +163,31 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
     void leerNoche()
   }, [leerNoche])
 
+  const nocheIdVista = noche?.id ?? ""
+  const leerVendido = useCallback(async () => {
+    if (!nocheIdVista || !barraId) {
+      setVendidos(new Map())
+      return
+    }
+    try {
+      setVendidos(await vendidoDeNoche(client, club.id, nocheIdVista, barraId))
+      setErrorVendido(false)
+    } catch {
+      setVendidos(new Map())
+      setErrorVendido(true)
+    }
+  }, [client, club.id, nocheIdVista, barraId])
+
+  useEffect(() => {
+    void leerVendido()
+  }, [leerVendido])
+
   const barra = barras.find((b) => b.id === barraId) ?? null
   const productoPorId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos])
 
   const filas = useMemo(() => {
     if (!barra) return []
-    return armarFilasInicioCierre(barra.id, datos.fotos, datos.recargas, datos.saldos, enCurso)
+    return armarFilasInicioCierre(barra.id, datos.fotos, datos.recargas, datos.saldos, enCurso, vendidos)
       .map((f) => ({ ...f, producto: productoPorId.get(f.productId) }))
       .map((f) => ({
         ...f,
@@ -171,7 +195,7 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
         category_id: f.producto?.category_id ?? null,
       }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre))
-  }, [barra, datos, enCurso, productoPorId])
+  }, [barra, datos, enCurso, productoPorId, vendidos])
 
   const visibles = filas.filter((f) =>
     categoria === TODAS ? true : categoria === SIN_CATEGORIA ? f.category_id === null : f.category_id === categoria,
@@ -193,13 +217,14 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Inicio y cierre</h1>
           <p className="text-sm text-muted-foreground">
-            Lo que había en cada barra al iniciar la noche, lo que se recargó y lo que quedó al pararla.
+            Lo que había en cada barra al iniciar la noche, lo que se recargó, lo que se vendió y lo que quedó al
+            pararla.
           </p>
         </div>
         <Button
           variant="outline"
           className="min-h-11 shrink-0 sm:min-h-9"
-          onClick={() => void leerNoche()}
+          onClick={() => void Promise.all([leerNoche(), leerVendido()])}
           disabled={!noche || cargandoNoche}
         >
           <RefreshCw aria-hidden className={cargandoNoche ? "animate-spin" : undefined} />
@@ -296,13 +321,20 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
               ) : filas.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Esta barra no tuvo stock ni recargas en esta noche.</p>
               ) : (
+                <>
+                {errorVendido && (
+                  <Alert variant="destructive" role="alert">
+                    <AlertDescription>No se pudo cargar lo vendido. Tocá Actualizar para intentar de nuevo.</AlertDescription>
+                  </Alert>
+                )}
                 <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
-                  <table className="w-full text-sm">
+                  <table className="w-full text-sm" aria-describedby="inicio-cierre-nota">
                     <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th className="p-3 font-medium">Producto</th>
                         <th className="p-3 text-right font-medium">Inicio</th>
                         <th className="p-3 text-right font-medium">Recarga</th>
+                        <th className="p-3 text-right font-medium">Vendido</th>
                         <th className="p-3 text-right font-medium">{enCurso ? "Cierre (ahora)" : "Cierre"}</th>
                       </tr>
                     </thead>
@@ -335,6 +367,9 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
                           <td className="p-3 text-right tabular-nums">
                             {f.recarga > 0 ? `+${f.recarga}` : "—"}
                           </td>
+                          <td className="p-3 text-right tabular-nums">
+                            {errorVendido ? "—" : f.vendido}
+                          </td>
                           <td
                             className={`p-3 text-right tabular-nums ${f.cierre < 0 ? "font-semibold text-destructive" : ""}`}
                           >
@@ -344,7 +379,7 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
                       ))}
                       {visibles.length === 0 && (
                         <tr>
-                          <td colSpan={4} className="p-3 text-muted-foreground">
+                          <td colSpan={5} className="p-3 text-muted-foreground">
                             No hay productos de esta categoría.
                           </td>
                         </tr>
@@ -352,6 +387,12 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
                     </tbody>
                   </table>
                 </div>
+                <p id="inicio-cierre-nota" className="text-xs text-muted-foreground">
+                  Vendido: unidades cobradas en las cajas de esta barra durante la noche. Inicio + Recarga − Vendido
+                  puede no coincidir con el Cierre si hubo sustituciones (la barra entregó otro producto) o ajustes de
+                  conteo.
+                </p>
+                </>
               )}
             </section>
           )}
@@ -368,9 +409,10 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
           </DialogHeader>
           {detalle && (
             <div className="flex flex-col gap-4">
-              <dl className="grid grid-cols-3 gap-2 text-center">
+              <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
                 <Dato titulo="Inicio" valor={detalle.inicio} />
                 <Dato titulo="Recarga" valor={detalle.recarga} />
+                <Dato titulo="Vendido" valor={errorVendido ? null : detalle.vendido} />
                 <Dato titulo={enCurso ? "Ahora" : "Cierre"} valor={detalle.cierre} />
               </dl>
               <div className="flex flex-col gap-2">
@@ -402,11 +444,13 @@ export function InicioCierrePage({ client, club, nocheAbierta }: Props) {
   )
 }
 
-function Dato({ titulo, valor }: { titulo: string; valor: number }) {
+function Dato({ titulo, valor }: { titulo: string; valor: number | null }) {
   return (
     <div className="rounded-lg border border-border p-2">
       <dt className="text-xs text-muted-foreground">{titulo}</dt>
-      <dd className={`text-lg font-semibold tabular-nums ${valor < 0 ? "text-destructive" : ""}`}>{valor}</dd>
+      <dd className={`text-lg font-semibold tabular-nums ${valor !== null && valor < 0 ? "text-destructive" : ""}`}>
+        {valor ?? "—"}
+      </dd>
     </div>
   )
 }

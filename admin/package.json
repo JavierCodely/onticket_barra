@@ -23,7 +23,9 @@
     "date-fns": "^4.4.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.5.0",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.72.0",
+    "qrcode-generator": "1.4.4",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
@@ -48,6 +50,7 @@
     "oxlint": "^1.90.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.0"
   }
 }

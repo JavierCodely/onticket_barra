@@ -841,6 +841,7 @@ function MovimientoForm({
           <Input
             id="mov-cantidad"
             inputMode={tipo === "adjustment" ? "text" : "numeric"}
+            soloNumeros={tipo === "adjustment" ? "entero-con-signo" : "entero"}
             value={cantidad}
             onChange={(e) => setCantidad(e.target.value)}
           />

@@ -23,3 +23,4 @@ Vitest + React Testing Library (formularios, estados vacios, errores de permiso)
 
 ## Limites
 No modifiques `supabase/sql/`: pedi el cambio a `db-architect`.
+La PWA de barra (`admin/src/features/barra/`, manifiesto y service worker) es de `bar-pwa-dev`, y el modulo del QR (`admin/src/lib/qr/`) de `qr-crypto-engineer`. La pantalla de login es compartida: coordina con `bar-pwa-dev` el modo "Barra" (club + usuario + PIN).

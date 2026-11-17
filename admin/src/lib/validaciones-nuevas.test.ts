@@ -8,6 +8,7 @@ import {
   validarImpuesto,
   validarMovimiento,
   validarPersonal,
+  validarTopeRrpp,
 } from "./validaciones"
 
 describe("validarImpuesto", () => {
@@ -143,8 +144,8 @@ describe("formato de impuestos", () => {
     expect(formatearPorcentaje(entrada)).toBe(salida)
   })
 
-  it("describe un impuesto fijo por unidad", () => {
-    expect(describirImpuesto({ kind: "fixed", percentage: null, fixed_amount: "50.00" })).toBe("$50,00 por unidad")
+  it("describe un impuesto fijo por venta", () => {
+    expect(describirImpuesto({ kind: "fixed", percentage: null, fixed_amount: "50.00" })).toBe("$50,00 por venta")
   })
 
   it("valor editable sin ceros de mas", () => {
@@ -189,5 +190,27 @@ describe("sumas de dinero y fechas", () => {
   it("el filtro 'hasta' incluye todo el dia (pasa al dia siguiente)", () => {
     expect(diaSiguiente("2026-11-14")).toBe("2026-11-15")
     expect(diaSiguiente("2026-12-31")).toBe("2027-01-01")
+  })
+})
+
+describe("Caja RRPP", () => {
+  it("alta de Caja RRPP: usuario + PIN, como el cajero", () => {
+    const r = validarPersonal({ fullName: "Rocío", role: "cashier_rrpp", username: "Rocio", pin: "482913", email: "", password: "" })
+    expect(r).toEqual({ ok: true, valor: { full_name: "Rocío", role: "cashier_rrpp", username: "rocio", pin: "482913" } })
+    const trivial = validarPersonal({ fullName: "Rocío", role: "cashier_rrpp", username: "rocio", pin: "123456", email: "", password: "" })
+    expect(trivial.ok).toBe(false)
+  })
+
+  it("tope por noche: vacío = sin tope; 0 o más con hasta dos decimales; coma o punto", () => {
+    expect(validarTopeRrpp("")).toEqual({ ok: true, valor: null })
+    expect(validarTopeRrpp("   ")).toEqual({ ok: true, valor: null })
+    expect(validarTopeRrpp("0")).toEqual({ ok: true, valor: "0" })
+    expect(validarTopeRrpp(" 50000 ")).toEqual({ ok: true, valor: "50000" })
+    expect(validarTopeRrpp("1500,5")).toEqual({ ok: true, valor: "1500.5" })
+    expect(validarTopeRrpp("9999999999.99")).toEqual({ ok: true, valor: "9999999999.99" })
+    expect(validarTopeRrpp("-1")).toEqual({ ok: false, errores: "El tope no puede ser negativo." })
+    expect(validarTopeRrpp("1.234").ok).toBe(false)
+    expect(validarTopeRrpp("10000000000").ok).toBe(false) // mas que numeric(12,2)
+    expect(validarTopeRrpp("abc").ok).toBe(false)
   })
 })

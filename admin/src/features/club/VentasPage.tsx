@@ -20,16 +20,20 @@ import {
   LIMITE_VENTAS,
   agregarCambio,
   detalleDeVenta,
+  impuestosDeNoche,
   listarCajas,
   listarMetodosPago,
   listarNoches,
   listarPersonal,
   listarVentas,
+  problemasRrppDeNoche,
   resumenDeNoche,
   suscribirCambios,
+  totalesRrppDeNoche,
   type Caja,
   type DetalleVenta,
   type FiltrosVentas,
+  type ImpuestoMetodo,
   type MetodoPago,
   type Noche,
   type Persona,
@@ -37,7 +41,10 @@ import {
   type Venta,
 } from "@/lib/datos"
 import { formatearFechaHora, formatearHora, formatearMonto, sumarMontos } from "@/lib/formato"
+import { esRolDeCaja } from "@/lib/roles"
+import { describirDescuentoRrpp, type ProblemaRrpp, type TotalRrpp } from "@/lib/rrpp"
 import { validarCambio } from "@/lib/validaciones"
+import { ResumenRrpp } from "./ResumenRrpp"
 
 type Props = {
   client: SupabaseClient
@@ -47,6 +54,8 @@ type Props = {
 
 export const ESTADO_VENTA = { pending: "Pendiente", delivered: "Retirado" } as const
 
+const SIN_RRPP = { totales: [] as TotalRrpp[], problemas: [] as ProblemaRrpp[], error: false }
+
 export function VentasPage({ client, clubId, nocheAbierta }: Props) {
   const [noches, setNoches] = useState<Noche[]>([])
   const [cajas, setCajas] = useState<Caja[]>([])
@@ -55,6 +64,8 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
   const [filtros, setFiltros] = useState<FiltrosVentas | null>(null)
   const [ventas, setVentas] = useState<Venta[]>([])
   const [resumen, setResumen] = useState<ResumenCaja[]>([])
+  const [impuestos, setImpuestos] = useState<ImpuestoMetodo[]>([])
+  const [rrpp, setRrpp] = useState<{ totales: TotalRrpp[]; problemas: ProblemaRrpp[]; error: boolean }>(SIN_RRPP)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [enVivo, setEnVivo] = useState(false)
@@ -75,7 +86,8 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
         if (!vigente) return
         setNoches(n)
         setCajas(c)
-        setCajeros(p.filter((x) => x.role === "cashier"))
+        // Venden: cajeros y Caja RRPP
+        setCajeros(p.filter((x) => esRolDeCaja(x.role)))
         setMetodos(m)
         setFiltros((actual) => actual ?? { ...FILTROS_VACIOS, nocheId: n[0]?.id ?? "" })
       })
@@ -93,11 +105,24 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
   useEffect(() => {
     if (!nocheAbierta) return
     setNoches((prev) => (prev.some((n) => n.id === nocheAbierta.id) ? prev : [nocheAbierta, ...prev]))
-    setFiltros((actual) => (actual && actual.nocheId !== nocheAbierta.id ? { ...actual, nocheId: nocheAbierta.id } : actual))
+    setFiltros((actual) =>
+      actual && actual.nocheId !== nocheAbierta.id ? { ...actual, nocheId: nocheAbierta.id } : actual,
+    )
   }, [nocheAbierta])
 
   const recargar = useCallback(async () => {
     if (!filtros) return
+    // El resumen RRPP va aparte: si falla, la lista y la caja se ven igual.
+    const nocheId = filtros.nocheId
+    const rrppListo = nocheId
+      ? Promise.all([totalesRrppDeNoche(client, clubId, nocheId), problemasRrppDeNoche(client, clubId, nocheId)])
+          .then(([totales, problemas]) => setRrpp({ totales, problemas, error: false }))
+          .catch(() => setRrpp({ ...SIN_RRPP, error: true }))
+      : Promise.resolve().then(() => setRrpp(SIN_RRPP))
+    // Impuestos por metodo (archivo 31) aparte: sin la vista, el resumen se ve igual.
+    const impuestosListos = (nocheId ? impuestosDeNoche(client, nocheId) : Promise.resolve([]))
+      .then(setImpuestos)
+      .catch(() => setImpuestos([]))
     try {
       const [v, r] = await Promise.all([
         listarVentas(client, clubId, filtros),
@@ -111,6 +136,7 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
     } finally {
       setCargando(false)
     }
+    await Promise.all([rrppListo, impuestosListos])
   }, [client, clubId, filtros])
 
   useEffect(() => {
@@ -141,16 +167,14 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
     }
   }, [client, clubId])
 
-  const etiquetaMetodo = useCallback(
-    (code: string) => metodos.find((m) => m.code === code)?.label ?? code,
-    [metodos],
-  )
+  const etiquetaMetodo = useCallback((code: string) => metodos.find((m) => m.code === code)?.label ?? code, [metodos])
 
   if (!filtros) return <p className="text-sm text-muted-foreground">Cargando ventas...</p>
 
   const nocheElegida = noches.find((n) => n.id === filtros.nocheId) ?? null
   const nocheEnCurso = nocheElegida !== null && nocheAbierta?.id === nocheElegida.id
   const resumenVisible = filtros.cajaId ? resumen.filter((r) => r.cash_register_id === filtros.cajaId) : resumen
+  const impuestosVisibles = filtros.cajaId ? impuestos.filter((i) => i.cash_register_id === filtros.cajaId) : impuestos
 
   return (
     <div className="flex w-full max-w-6xl flex-col gap-4">
@@ -191,17 +215,15 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
       {nocheElegida && (
         <ResumenNoche
           resumen={resumenVisible}
+          impuestos={impuestosVisibles}
           enCurso={nocheEnCurso}
           onAgregarCambio={(caja) => setCambioPara(caja)}
         />
       )}
 
-      <ListaVentas
-        ventas={ventas}
-        cargando={cargando}
-        etiquetaMetodo={etiquetaMetodo}
-        onElegir={setVentaElegida}
-      />
+      {nocheElegida && <ResumenRrpp totales={rrpp.totales} problemas={rrpp.problemas} error={rrpp.error} />}
+
+      <ListaVentas ventas={ventas} cargando={cargando} etiquetaMetodo={etiquetaMetodo} onElegir={setVentaElegida} />
 
       <DetalleVentaSheet
         client={client}
@@ -266,10 +288,22 @@ function Filtros({
           />
         </FiltroCampo>
         <FiltroCampo id="f-desde" etiqueta="Desde">
-          <Input id="f-desde" type="date" className="h-11 sm:h-9" value={filtros.desde} onChange={(e) => poner({ desde: e.target.value })} />
+          <Input
+            id="f-desde"
+            type="date"
+            className="h-11 sm:h-9"
+            value={filtros.desde}
+            onChange={(e) => poner({ desde: e.target.value })}
+          />
         </FiltroCampo>
         <FiltroCampo id="f-hasta" etiqueta="Hasta">
-          <Input id="f-hasta" type="date" className="h-11 sm:h-9" value={filtros.hasta} onChange={(e) => poner({ hasta: e.target.value })} />
+          <Input
+            id="f-hasta"
+            type="date"
+            className="h-11 sm:h-9"
+            value={filtros.hasta}
+            onChange={(e) => poner({ hasta: e.target.value })}
+          />
         </FiltroCampo>
         <FiltroCampo id="f-metodo" etiqueta="Método de pago">
           <Selector
@@ -296,6 +330,18 @@ function Filtros({
             onChange={(v) => poner({ cajaId: v })}
             vacio="Todas"
             opciones={cajas.map((c) => ({ value: c.id, label: c.name }))}
+          />
+        </FiltroCampo>
+        <FiltroCampo id="f-rrpp" etiqueta="Tipo de venta">
+          <Selector
+            id="f-rrpp"
+            value={filtros.rrpp}
+            onChange={(v) => poner({ rrpp: v as FiltrosVentas["rrpp"] })}
+            vacio="Todas"
+            opciones={[
+              { value: "si", label: "Solo Caja RRPP" },
+              { value: "no", label: "Sin Caja RRPP" },
+            ]}
           />
         </FiltroCampo>
         <FiltroCampo id="f-estado" etiqueta="Estado">
@@ -340,27 +386,86 @@ function FiltroCampo({ id, etiqueta, children }: { id: string; etiqueta: string;
 // Los totales los calcula la base (v_night_register_summary); aca solo se
 // suman las filas de cada caja, en centavos.
 // ---------------------------------------------------------------------
+// Impuestos de un grupo de metodos, por nombre (mayor primero).
+function impuestosDe(lista: ImpuestoMetodo[], metodos: string[] | null) {
+  const porNombre = new Map<string, string[]>()
+  for (const i of lista) {
+    if (metodos && !metodos.includes(i.method)) continue
+    porNombre.set(i.tax_name, [...(porNombre.get(i.tax_name) ?? []), String(i.amount)])
+  }
+  const filas = [...porNombre.entries()]
+    .map(([nombre, montos]) => ({ nombre, monto: sumarMontos(montos) }))
+    .filter((f) => Number(f.monto) !== 0)
+    .sort((a, b) => Number(b.monto) - Number(a.monto))
+  return { filas, total: sumarMontos(filas.map((f) => f.monto)) }
+}
+
+function restar(a: string, b: string): string {
+  return sumarMontos([a, b.startsWith("-") ? b.slice(1) : `-${b}`])
+}
+
 function ResumenNoche({
   resumen,
+  impuestos,
   enCurso,
   onAgregarCambio,
 }: {
   resumen: ResumenCaja[]
+  impuestos: ImpuestoMetodo[]
   enCurso: boolean
   onAgregarCambio: (caja: ResumenCaja) => void
 }) {
   const total = (campo: keyof ResumenCaja) => sumarMontos(resumen.map((r) => r[campo] as string))
   const tickets = resumen.reduce((t, r) => t + Number(r.tickets), 0)
+  const impEfectivo = impuestosDe(impuestos, ["cash"])
+  const impPix = impuestosDe(impuestos, ["pix"])
+  const impTransf = impuestosDe(impuestos, ["transfer", "mercadopago"])
+  const impTodos = impuestosDe(impuestos, null)
+  const transferBruto = sumarMontos([total("transfer_sales"), total("mercadopago_sales")])
   const tarjetas = [
     {
+      // Plata fisica en la caja: los impuestos no la cambian (se muestran aparte)
       titulo: "Efectivo en caja",
       valor: total("expected_cash"),
       detalle: `Ventas ${formatearMonto(total("cash_sales"))} + cambio ${formatearMonto(total("float_total"))}`,
+      neto:
+        impEfectivo.filas.length > 0
+          ? `Ventas en efectivo sin impuestos ${formatearMonto(restar(total("cash_sales"), impEfectivo.total))}`
+          : null,
+      imp: impEfectivo,
     },
-    { titulo: "PIX", valor: total("pix_sales"), detalle: null },
-    { titulo: "Transferencia", valor: total("transfer_sales"), detalle: null },
-    { titulo: "Total vendido", valor: total("sales_total"), detalle: `${tickets} ticket${tickets === 1 ? "" : "s"}` },
+    {
+      titulo: "PIX",
+      valor: restar(total("pix_sales"), impPix.total),
+      detalle: impPix.filas.length > 0 ? `Cobrado ${formatearMonto(total("pix_sales"))}` : null,
+      neto: null,
+      imp: impPix,
+    },
+    {
+      titulo: "Transferencia",
+      valor: restar(transferBruto, impTransf.total),
+      detalle:
+        [
+          impTransf.filas.length > 0 ? `Cobrado ${formatearMonto(transferBruto)}` : null,
+          Number(total("mercadopago_sales")) > 0
+            ? `Transferencia ${formatearMonto(total("transfer_sales"))} + Mercado Pago ${formatearMonto(total("mercadopago_sales"))}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ") || null,
+      neto: null,
+      imp: impTransf,
+    },
+    {
+      titulo: "Total vendido",
+      valor: restar(total("sales_total"), impTodos.total),
+      detalle: `${impTodos.filas.length > 0 ? `Cobrado ${formatearMonto(total("sales_total"))} · ` : ""}${tickets} ticket${tickets === 1 ? "" : "s"}`,
+      neto: null,
+      imp: impTodos,
+    },
   ]
+  const impuestosDeCaja = (id: string) =>
+    sumarMontos(impuestos.filter((i) => i.cash_register_id === id).map((i) => String(i.amount)))
 
   return (
     <section className="flex flex-col gap-3" aria-label="Resumen de la noche">
@@ -373,7 +478,28 @@ function ResumenNoche({
                 {formatearMonto(t.valor)}
               </CardTitle>
             </CardHeader>
-            {t.detalle && <CardContent className="pt-0 text-xs text-muted-foreground">{t.detalle}</CardContent>}
+            {(t.detalle || t.neto || t.imp.filas.length > 0) && (
+              <CardContent className="flex flex-col gap-1 pt-0 text-xs">
+                {t.detalle && <p className="text-muted-foreground">{t.detalle}</p>}
+                {t.neto && <p className="text-muted-foreground">{t.neto}</p>}
+                {t.imp.filas.length > 0 && (
+                  <ul className="flex flex-col gap-0.5 text-destructive" aria-label={`Impuestos de ${t.titulo}`}>
+                    {t.imp.filas.map((f) => (
+                      <li key={f.nombre} className="flex justify-between gap-2">
+                        <span className="truncate">{f.nombre}</span>
+                        <span className="tabular-nums">−{formatearMonto(f.monto)}</span>
+                      </li>
+                    ))}
+                    {t.imp.filas.length > 1 && (
+                      <li className="flex justify-between gap-2 border-t border-destructive/30 pt-0.5 font-semibold">
+                        <span>Total impuestos</span>
+                        <span className="tabular-nums">−{formatearMonto(t.imp.total)}</span>
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </CardContent>
+            )}
           </Card>
         ))}
       </div>
@@ -389,10 +515,13 @@ function ResumenNoche({
                 <th className="p-3 text-right font-medium">Efectivo en caja</th>
                 <th className="p-3 text-right font-medium">PIX</th>
                 <th className="p-3 text-right font-medium">Transferencia</th>
+                <th className="p-3 text-right font-medium">Impuestos</th>
                 <th className="p-3 text-right font-medium">Total</th>
-                {enCurso && <th className="p-3 font-medium">
-                  <span className="sr-only">Acciones</span>
-                </th>}
+                {enCurso && (
+                  <th className="p-3 font-medium">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -408,11 +537,30 @@ function ResumenNoche({
                     )}
                   </td>
                   <td className="p-3 text-right tabular-nums">{formatearMonto(r.cash_sales)}</td>
-                  <td className="p-3 text-right font-semibold tabular-nums" aria-label={`Efectivo en ${r.cash_register_name}: ${formatearMonto(r.expected_cash)}`}>
+                  <td
+                    className="p-3 text-right font-semibold tabular-nums"
+                    aria-label={`Efectivo en ${r.cash_register_name}: ${formatearMonto(r.expected_cash)}`}
+                  >
                     {formatearMonto(r.expected_cash)}
                   </td>
                   <td className="p-3 text-right tabular-nums">{formatearMonto(r.pix_sales)}</td>
-                  <td className="p-3 text-right tabular-nums">{formatearMonto(r.transfer_sales)}</td>
+                  <td
+                    className="p-3 text-right tabular-nums"
+                    aria-label={`Transferencia en ${r.cash_register_name}: ${formatearMonto(sumarMontos([r.transfer_sales, r.mercadopago_sales]))}`}
+                  >
+                    {formatearMonto(sumarMontos([r.transfer_sales, r.mercadopago_sales]))}
+                    {Number(r.mercadopago_sales ?? 0) > 0 && (
+                      <div className="text-xs text-muted-foreground">MP {formatearMonto(r.mercadopago_sales!)}</div>
+                    )}
+                  </td>
+                  <td
+                    className="p-3 text-right text-destructive tabular-nums"
+                    aria-label={`Impuestos de ${r.cash_register_name}: ${formatearMonto(impuestosDeCaja(r.cash_register_id))}`}
+                  >
+                    {Number(impuestosDeCaja(r.cash_register_id)) > 0
+                      ? `−${formatearMonto(impuestosDeCaja(r.cash_register_id))}`
+                      : "—"}
+                  </td>
                   <td className="p-3 text-right tabular-nums">{formatearMonto(r.sales_total)}</td>
                   {enCurso && (
                     <td className="p-3">
@@ -475,7 +623,10 @@ function ListaVentas({
         <span className="text-right">Monto</span>
         <span>Estado</span>
       </div>
-      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs" aria-label="Ventas">
+      <ul
+        className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+        aria-label="Ventas"
+      >
         {ventas.map((v) => (
           <li key={v.id}>
             <button
@@ -484,7 +635,9 @@ function ListaVentas({
               aria-label={`Venta ${v.ticket_number}`}
               className="grid min-h-11 w-full grid-cols-[1fr_auto] gap-x-2 gap-y-1 px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none md:grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] md:items-center"
             >
-              <span className="text-muted-foreground tabular-nums md:order-none">{formatearHora(v.created_at_device)}</span>
+              <span className="text-muted-foreground tabular-nums md:order-none">
+                {formatearHora(v.created_at_device)}
+              </span>
               <span className="text-right font-semibold tabular-nums md:hidden">{formatearMonto(v.total)}</span>
               <span className="font-medium">{v.ticket_number}</span>
               <span className="hidden md:inline">{v.cashier_name}</span>
@@ -498,6 +651,7 @@ function ListaVentas({
               <span className="hidden text-right font-semibold tabular-nums md:inline">{formatearMonto(v.total)}</span>
               <span className="flex flex-wrap items-center justify-end gap-1 md:justify-start">
                 <Badge variant={v.status === "delivered" ? "default" : "outline"}>{ESTADO_VENTA[v.status]}</Badge>
+                {v.is_rrpp && <Badge variant="secondary">RRPP</Badge>}
                 {v.outside_night && <Badge variant="destructive">Fuera de noche</Badge>}
               </span>
             </button>
@@ -565,13 +719,16 @@ function DetalleVentaSheet({
             </SheetHeader>
             <div className="flex flex-col gap-5 px-4 pb-6">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={venta.status === "delivered" ? "default" : "outline"}>{ESTADO_VENTA[venta.status]}</Badge>
+                <Badge variant={venta.status === "delivered" ? "default" : "outline"}>
+                  {ESTADO_VENTA[venta.status]}
+                </Badge>
                 {venta.status === "delivered" && venta.delivered_at && (
                   <span className="text-sm text-muted-foreground">
                     {formatearHora(venta.delivered_at)}
                     {venta.delivered_by_name ? ` por ${venta.delivered_by_name}` : ""}
                   </span>
                 )}
+                {venta.is_rrpp && <Badge variant="secondary">RRPP</Badge>}
                 {venta.outside_night && <Badge variant="destructive">Fuera de noche</Badge>}
               </div>
 
@@ -585,6 +742,7 @@ function DetalleVentaSheet({
                     <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm shadow-xs">
                       {detalle.items.map((it) => {
                         const sust = detalle.sustituciones.filter((s) => s.sale_item_id === it.id)
+                        const beneficio = describirDescuentoRrpp(it)
                         return (
                           <li key={it.id} className="flex flex-col gap-1 p-3">
                             <div className="flex justify-between gap-2">
@@ -594,6 +752,20 @@ function DetalleVentaSheet({
                               <span className="tabular-nums">{formatearMonto(it.line_total)}</span>
                             </div>
                             <span className="text-xs text-muted-foreground">{formatearMonto(it.unit_price)} c/u</span>
+                            {beneficio && (
+                              <div
+                                className="flex flex-col gap-0.5 rounded-md bg-muted/50 p-2 text-xs"
+                                aria-label={`RRPP de ${it.product_name}`}
+                              >
+                                <span className="flex flex-wrap justify-between gap-2">
+                                  <span className="font-medium">{beneficio}</span>
+                                  <span className="tabular-nums">−{formatearMonto(it.discount_amount)}</span>
+                                </span>
+                                {it.rrpp_reason && (
+                                  <span className="break-words text-muted-foreground">Motivo: {it.rrpp_reason}</span>
+                                )}
+                              </div>
+                            )}
                             {sust.map((s, i) => (
                               <span key={i} className="text-xs text-muted-foreground">
                                 Se entregó {s.quantity} × {s.substitute_product_name} en su lugar
@@ -606,14 +778,15 @@ function DetalleVentaSheet({
                   </section>
 
                   <section aria-label="Pagos">
-                    <h3 className="mb-2 text-sm font-semibold">
-                      Pago{venta.is_mixed ? " mixto" : ""}
-                    </h3>
+                    <h3 className="mb-2 text-sm font-semibold">Pago{venta.is_mixed ? " mixto" : ""}</h3>
                     <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm shadow-xs">
                       {detalle.pagos.map((p, i) => (
                         <li key={i} className="flex justify-between gap-2 p-3">
                           <span>{etiquetaMetodo(p.method)}</span>
-                          <span className="tabular-nums" aria-label={`${etiquetaMetodo(p.method)}: ${formatearMonto(p.amount)}`}>
+                          <span
+                            className="tabular-nums"
+                            aria-label={`${etiquetaMetodo(p.method)}: ${formatearMonto(p.amount)}`}
+                          >
                             {formatearMonto(p.amount)}
                           </span>
                         </li>
@@ -624,6 +797,33 @@ function DetalleVentaSheet({
                       </li>
                     </ul>
                   </section>
+
+                  {detalle.impuestos.length > 0 && (
+                    <section aria-label="Impuestos">
+                      <h3 className="mb-2 text-sm font-semibold">Impuestos</h3>
+                      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm shadow-xs">
+                        {detalle.impuestos.map((t) => (
+                          <li key={t.tax_name} className="flex justify-between gap-2 p-3 text-destructive">
+                            <span>{t.tax_name}</span>
+                            <span className="tabular-nums" aria-label={`${t.tax_name}: ${formatearMonto(t.amount)}`}>
+                              −{formatearMonto(t.amount)}
+                            </span>
+                          </li>
+                        ))}
+                        <li className="flex justify-between gap-2 p-3 font-semibold">
+                          <span>Neto (sin impuestos)</span>
+                          <span
+                            className="tabular-nums"
+                            aria-label={`Neto: ${formatearMonto(restar(String(venta.total), sumarMontos(detalle.impuestos.map((t) => String(t.amount)))))}`}
+                          >
+                            {formatearMonto(
+                              restar(String(venta.total), sumarMontos(detalle.impuestos.map((t) => String(t.amount)))),
+                            )}
+                          </span>
+                        </li>
+                      </ul>
+                    </section>
+                  )}
                 </>
               )}
             </div>
@@ -692,7 +892,9 @@ function AgregarCambioDialog({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Agregar cambio{caja ? ` a ${caja.cash_register_name}` : ""}</DialogTitle>
-          <DialogDescription>Efectivo que se le entrega a la caja durante la noche. Suma al efectivo en caja.</DialogDescription>
+          <DialogDescription>
+            Efectivo que se le entrega a la caja durante la noche. Suma al efectivo en caja.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
           <label htmlFor="cambio-monto" className="text-sm font-medium">

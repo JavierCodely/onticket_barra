@@ -261,13 +261,13 @@ function ImpuestoForm({ client, clubId, metodos, anterior, onCancelar, onGuardad
                 onChange={(v) => setKind(v as TipoImpuesto)}
                 opciones={[
                   { value: "percentage", label: "Porcentaje del precio" },
-                  { value: "fixed", label: "Monto fijo por unidad" },
+                  { value: "fixed", label: "Monto fijo por venta" },
                 ]}
               />
             </Campo>
             <Campo
               id="imp-valor"
-              etiqueta={kind === "percentage" ? "Porcentaje (%)" : "Monto por unidad ($)"}
+              etiqueta={kind === "percentage" ? "Porcentaje (%)" : "Monto por venta ($)"}
               error={errores.valor}
             >
               <Input id="imp-valor" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} />

@@ -1,0 +1,2233 @@
+{
+  "aviso": "SOLO PRUEBA. Estas llaves privadas son publicas a proposito (estan en el repositorio). Nunca usarlas en Vault, en un posnet ni en una barra real.",
+  "formato": "OT1",
+  "especificacion": "qr/FORMATO.md",
+  "generador": "node qr/generar-vectores.mjs",
+  "constantes": {
+    "prefijo": "OT1.",
+    "etiqueta_firma_ascii": "onticket-qr-v1/firma",
+    "etiqueta_cifrado_ascii": "onticket-qr-v1/cifrado",
+    "ventana_retiro_ms": 172800000,
+    "max_items": 32,
+    "max_ticket_bytes": 32,
+    "max_total_centavos": 999999999999
+  },
+  "llaves": [
+    {
+      "nombre": "firma_caja_a1",
+      "id": "f1a10000-0000-4000-8000-000000000001",
+      "club_id": "11111111-1111-4111-8111-111111111111",
+      "purpose": "register_signing",
+      "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+      "algorithm": "Ed25519",
+      "public_key": "TZ3olmdHBxzBMJThqM9L4nOlAvRhD7TdmMB4Cjc_faw",
+      "private_key_solo_prueba": "vQrWMklzIQXhtuBxkiPJNpo8y0EJEIpNRs4w3t79a44",
+      "active": true,
+      "retired_at": null
+    },
+    {
+      "nombre": "firma_caja_a1_retirada",
+      "id": "f1a10000-0000-4000-8000-000000000002",
+      "club_id": "11111111-1111-4111-8111-111111111111",
+      "purpose": "register_signing",
+      "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+      "algorithm": "Ed25519",
+      "public_key": "B5whQvODFq4GWIWha5nprcqEJb2IK0ERl4HSlGdTj30",
+      "private_key_solo_prueba": "EL1gAaWQ6fqVVVq_gMgkga6D4U3GeGjE4ZdP7g_k_RI",
+      "active": false,
+      "retired_at": "2026-11-14T12:00:00.000Z"
+    },
+    {
+      "nombre": "firma_caja_a2",
+      "id": "f2a20000-0000-4000-8000-000000000003",
+      "club_id": "11111111-1111-4111-8111-111111111111",
+      "purpose": "register_signing",
+      "cash_register_id": "a2000000-0000-4000-8000-0000000000a2",
+      "algorithm": "Ed25519",
+      "public_key": "H67rCnxR77fMgSUgPYmHAcZUmIvb3XZ-gNG02sf0uuY",
+      "private_key_solo_prueba": "8pyK7AgP4uYw12ngSz5jEWFdEM4Yx-vchvXEq4Un8_g",
+      "active": true,
+      "retired_at": null
+    },
+    {
+      "nombre": "barra_club_a",
+      "id": "ba0a0000-0000-4000-8000-000000000004",
+      "club_id": "11111111-1111-4111-8111-111111111111",
+      "purpose": "bar_encryption",
+      "cash_register_id": null,
+      "algorithm": "X25519",
+      "public_key": "IH3gnWtehoGseBYFT870VIcvBCNaOKYTOuptSmYXjg8",
+      "private_key_solo_prueba": "NoPmFKKpGANkiM_gdDECK3EJ7K6XYw2IWaYe8c2v2mQ",
+      "active": true,
+      "retired_at": null
+    },
+    {
+      "nombre": "barra_club_a_retirada",
+      "id": "ba0a0000-0000-4000-8000-000000000005",
+      "club_id": "11111111-1111-4111-8111-111111111111",
+      "purpose": "bar_encryption",
+      "cash_register_id": null,
+      "algorithm": "X25519",
+      "public_key": "2VOl4aa78K7-h4GrmxSK_gtkIwEMPkYU_X1xFAQgQ0E",
+      "private_key_solo_prueba": "04qbZGQVStwwNh5x5MlWVy5uxDEAsX0L6BhRxh-vxro",
+      "active": false,
+      "retired_at": "2026-11-14T12:00:00.000Z"
+    },
+    {
+      "nombre": "firma_caja_b1",
+      "id": "f1b10000-0000-4000-8000-000000000006",
+      "club_id": "22222222-2222-4222-8222-222222222222",
+      "purpose": "register_signing",
+      "cash_register_id": "b1000000-0000-4000-8000-0000000000b1",
+      "algorithm": "Ed25519",
+      "public_key": "ndHLABvayqX8lNVzRsZr7ayzFNZy3K6vMJxzxAL8nfI",
+      "private_key_solo_prueba": "upgjPmFR5krJuKfyFL8PhRwHJ-6C4QsPy6whfovYYr0",
+      "active": true,
+      "retired_at": null
+    },
+    {
+      "nombre": "barra_club_b",
+      "id": "ba0b0000-0000-4000-8000-000000000007",
+      "club_id": "22222222-2222-4222-8222-222222222222",
+      "purpose": "bar_encryption",
+      "cash_register_id": null,
+      "algorithm": "X25519",
+      "public_key": "itym5JS7Vs-bBhmKXj1j2Hp9Tevsyfpr24smTjJGyDc",
+      "private_key_solo_prueba": "AC9X-QEIN-XcH5OyRic3FCQXW6-fHKGH6hrol3Db7ts",
+      "active": true,
+      "retired_at": null
+    }
+  ],
+  "barra": {
+    "descripcion": "Lo que tiene una barra del club A: todas las llaves publicas de qr_keys de su club y las privadas de barra que le entrego pos-login.",
+    "club_id": "11111111-1111-4111-8111-111111111111",
+    "llaves_publicas": [
+      "f1a10000-0000-4000-8000-000000000001",
+      "f1a10000-0000-4000-8000-000000000002",
+      "f2a20000-0000-4000-8000-000000000003",
+      "ba0a0000-0000-4000-8000-000000000004",
+      "ba0a0000-0000-4000-8000-000000000005"
+    ],
+    "llaves_privadas": [
+      "ba0a0000-0000-4000-8000-000000000004",
+      "ba0a0000-0000-4000-8000-000000000005"
+    ]
+  },
+  "primitivas": {
+    "ed25519_rfc8032_test1": {
+      "semilla_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+      "publica_hex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "mensaje_hex": "",
+      "firma_hex": "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    },
+    "x25519_rfc7748_6_1": {
+      "privada_a_hex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+      "publica_a_hex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+      "privada_b_hex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+      "publica_b_hex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+      "compartido_hex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+    },
+    "hkdf_sha256_rfc5869_a1": {
+      "ikm_hex": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "salt_hex": "000102030405060708090a0b0c",
+      "info_hex": "f0f1f2f3f4f5f6f7f8f9",
+      "largo": 42,
+      "okm_hex": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+    },
+    "base45_rfc9285": [
+      {
+        "bytes_ascii": "AB",
+        "base45": "BB8"
+      },
+      {
+        "bytes_ascii": "Hello!!",
+        "base45": "%69 VD92EX0"
+      },
+      {
+        "bytes_ascii": "base-45",
+        "base45": "UJCLQE7W581"
+      },
+      {
+        "bytes_ascii": "ietf!",
+        "base45": "QED8WEX0"
+      }
+    ]
+  },
+  "tamanos": [
+    {
+      "productos": 1,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 245,
+      "caracteres_qr": 372,
+      "version_qr_m": 12,
+      "modulos": 65
+    },
+    {
+      "productos": 2,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 263,
+      "caracteres_qr": 399,
+      "version_qr_m": 12,
+      "modulos": 65
+    },
+    {
+      "productos": 3,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 281,
+      "caracteres_qr": 426,
+      "version_qr_m": 13,
+      "modulos": 69
+    },
+    {
+      "productos": 4,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 299,
+      "caracteres_qr": 453,
+      "version_qr_m": 13,
+      "modulos": 69
+    },
+    {
+      "productos": 6,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 335,
+      "caracteres_qr": 507,
+      "version_qr_m": 14,
+      "modulos": 73
+    },
+    {
+      "productos": 8,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 371,
+      "caracteres_qr": 561,
+      "version_qr_m": 15,
+      "modulos": 77
+    },
+    {
+      "productos": 12,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 443,
+      "caracteres_qr": 669,
+      "version_qr_m": 17,
+      "modulos": 85
+    },
+    {
+      "productos": 16,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 515,
+      "caracteres_qr": 777,
+      "version_qr_m": 18,
+      "modulos": 89
+    },
+    {
+      "productos": 24,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 659,
+      "caracteres_qr": 993,
+      "version_qr_m": 21,
+      "modulos": 101
+    },
+    {
+      "productos": 32,
+      "ticket_9_caracteres": true,
+      "bytes_sobre": 803,
+      "caracteres_qr": 1209,
+      "version_qr_m": 23,
+      "modulos": 109
+    }
+  ],
+  "vectores": [
+    {
+      "nombre": "valido_un_producto",
+      "descripcion": "QR valido con un producto.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000002",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C1-000001",
+          "total_centavos": 450000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 1
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000002a10000000000400080000000000000a101a1e257c44300000006ddd00943312d303030303031019d0000000000400080000000000000010001",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000002a10000000000400080000000000000a101a1e257c44300000006ddd00943312d303030303031019d0000000000400080000000000000010001",
+        "firma_hex": "03fa97decd004a7d151ca5016eaebd9c5500c2b6fadc985074857378815917dba3a8eaebb67e135ad8855ec84711908c0aba0d886194b20c2acf9bebea1cd308",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000002a10000000000400080000000000000a101a1e257c44300000006ddd00943312d303030303031019d000000000040008000000000000001000103fa97decd004a7d151ca5016eaebd9c5500c2b6fadc985074857378815917dba3a8eaebb67e135ad8855ec84711908c0aba0d886194b20c2acf9bebea1cd308",
+        "efimera_privada_b64url": "oGOJPjfBUGtdGCoWZEyqWpDDvTPzPnPJuKlNAM5kV6A",
+        "efimera_publica_b64url": "7Izdwd_KdE8ubbpwu9dJZh-y45vEiTTlw8SKEvvQ30s",
+        "nonce_hex": "c60ab2cd3155c76491face04",
+        "secreto_compartido_hex": "5b0c98adda4319232b7fb7769e64b4cf19db39a4927912120812cd794a40b754",
+        "clave_aes_hex": "7f40832e351612ee40a0a170a25538356c006ca6dfa40bc0e59c75957dc58413",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004ec8cddc1dfca744f2e6dba70bbd749661fb2e39bc48934e5c3c48a12fbd0df4bc60ab2cd3155c76491face04",
+        "sobre_hex": "ba0a0000000040008000000000000004ec8cddc1dfca744f2e6dba70bbd749661fb2e39bc48934e5c3c48a12fbd0df4bc60ab2cd3155c76491face045b1215359651d1ac45f0deb2292eadb3eda25f06afc99ff4cd25447a19b0c0f126ecbb3d64c644c831bcc4c53004e49b11f318f35c9c7bdcf55ee73e1fe54869f6a9f0d4c99512d78ecb3da43d0604c3415c44c637955401d484f6d02bd06b0db02ef0f0d85877b13dc0671730ad5735a520adb72c78accda2ef7cf17b5eca45d1652738af9f1f394ba404f8fb85239123d5cce6f949564943388e0187298dd52e57030e7b76dde29800a02d9039dbfece2505dcc6f7ff977d",
+        "largo_sobre_bytes": 245,
+        "largo_qr_caracteres": 372,
+        "version_qr_m": 12
+      },
+      "qr": "OT1.GNN00000044888G000000400V+TO1S5DSUVE5*5SPNRXNPC9E04$YS3%O-U6VXOLKHO$VDASS1P8RMTA6E9PKKI02Q4NBTU260J MQ*$8+6SC957/L*1UQ0C1AM/9K2.PPT86B3SHOJ-48UNDXCDV8.C6I*O736N+S5C2.63%VBSTF*0VNATK14.69A8V2KUZLP8H2F2IUZ77W74R0$B8BV8917+RA:%Q49VBO50ODCCMUKUYFR-5FD 7L1D-6651BH*KB/L:R52%L-QKZZF$QFVPPALQ5/449MS.3EP9CS0*ZVFM4%N4T+P7NV*+AIM8%.H-3H*-HS%5HH0GRFC2SW9JABKLAIN RX2QFX0+6P1EWZ2",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000002",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C1-000001",
+          "total_centavos": 450000,
+          "total": "4500.00",
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 1
+            }
+          ],
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "nombre": "valido_tres_productos",
+      "descripcion": "QR valido tipico: tres productos, total $18500.00.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000001",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000001a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000001a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "de076b429b60d0b12a9483b47ab401f288b1d04a12268db83217233b9b2d602601667ecf6432f2fc084fbe2e9ff23691b72d83ecd3229901fd77aa4506bd0206",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000001a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003de076b429b60d0b12a9483b47ab401f288b1d04a12268db83217233b9b2d602601667ecf6432f2fc084fbe2e9ff23691b72d83ecd3229901fd77aa4506bd0206",
+        "efimera_privada_b64url": "dx9uq-kC8RQ7-Q_kStI05-Gks7UBxZCon7Fm9P5sbXI",
+        "efimera_publica_b64url": "mb5npiTPbonvBBBJB0q9WU_caLeOQ90jbJsm1rIW9DA",
+        "nonce_hex": "3a7bf76de001c928a08423ca",
+        "secreto_compartido_hex": "8142ecf4217ec07663257f77e74db7058c8d093615b95709770e64988657067f",
+        "clave_aes_hex": "064590f2fcaeadaa06a27b8916976f0dd3d808e93c18e4d50bf5f5ac29d295a1",
+        "cabecera_aad_hex": "ba0a000000004000800000000000000499be67a624cf6e89ef041049074abd594fdc68b78e43dd236c9b26d6b216f4303a7bf76de001c928a08423ca",
+        "sobre_hex": "ba0a000000004000800000000000000499be67a624cf6e89ef041049074abd594fdc68b78e43dd236c9b26d6b216f4303a7bf76de001c928a08423ca556d9c886028bf028e5fa9339292f110f3a6e9ac21258ae5eff5c18b3f531b90748fc7bbf2944e489cab4bf980458f35aa24767d28784ca1fffc6e55547100d9ab51ca97491371f547b746384f794ed42a859fc3968398da72a8a7e5019ecf634cd3a929691da9635cd2a0aa9affdc62855176a89acd09a347e8c110da1abb52d7c91f54d7e1e76848725ab29c797dad7b0d244a1a9ba3c3a3af93398f2373aabafceb1d6e611da5233a795deaeb24bd2533412ecb36eda87fba0dc96ef118b6f54049330ecc045c6ce4fb319b4152dcbf7df18319a91712c31fd0f844",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400SJJT4DIT4$/DX9UT22L-08.NE4AWADE:H1/R%WD.+45NM7*UVH7QCVFESGJP7DKRN4:ZAMZJ17CS6O.:HPHL$NIHLU4 UFOTP847PH4FU2LOB08 L34XEBBP0UUF+9C J9R9W9GV4I-ML3:EA55.U9CGWU.DHUA$40RTLNRPWA9DIE:29L*852AK/9+G5*8KB1JPEJCME6AL990 9Q2W9FHL:CDSIL2XB0EKYQJX%RJ%G10FTPJ$91349EIOYPRTUNQCRA/35DRKBT679/KB7ZJ/*F1PFKQ4GG3SVK8VKORID4I0SEXSNOWT..DTX3IK4JFFJVT0T4SV4 A82VP02US6GJX161EQ5390VJB98*1 O0LYD0YVASJHLAG9O.NU:A3B-21UO IQN1",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000001",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "total": "18500.00",
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ],
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "nombre": "valido_total_cero",
+      "descripcion": "Venta free de Caja RRPP: total 0, 12 unidades.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000003",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "R1-000042",
+          "total_centavos": 0,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000005",
+              "quantity": 12
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000003a10000000000400080000000000000a101a1e257c4430000000000000952312d303030303432019d000000000040008000000000000005000c",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000003a10000000000400080000000000000a101a1e257c4430000000000000952312d303030303432019d000000000040008000000000000005000c",
+        "firma_hex": "e54cd2e10cb4f7ac2c798a29341f04a87f0d4a81a68a6cee4308ebf904ffb8c0f4716020e33e0d0baa0ef71acc3f2c5444131d3b54a8074dba33557f10001b02",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000003a10000000000400080000000000000a101a1e257c4430000000000000952312d303030303432019d000000000040008000000000000005000ce54cd2e10cb4f7ac2c798a29341f04a87f0d4a81a68a6cee4308ebf904ffb8c0f4716020e33e0d0baa0ef71acc3f2c5444131d3b54a8074dba33557f10001b02",
+        "efimera_privada_b64url": "ndEojD1Pa_3VEGCXnDyD4lWpeEh85uO55miEhnkeJIk",
+        "efimera_publica_b64url": "Q66Q_ENu5fOKbfIjlPRO3PyR7tNDWmukFRA11n_KOXE",
+        "nonce_hex": "a908ae2f6a6694063ecbcc9d",
+        "secreto_compartido_hex": "9f621b9e31867aaa8a638744d3a2a30b34599089850fbabd3f321fd679008c0d",
+        "clave_aes_hex": "2e26a61d577627955dd40034b5a82e28063a4fa50ba7b2b6d1615164fc9c3714",
+        "cabecera_aad_hex": "ba0a000000004000800000000000000443ae90fc436ee5f38a6df22394f44edcfc91eed3435a6ba4151035d67fca3971a908ae2f6a6694063ecbcc9d",
+        "sobre_hex": "ba0a000000004000800000000000000443ae90fc436ee5f38a6df22394f44edcfc91eed3435a6ba4151035d67fca3971a908ae2f6a6694063ecbcc9d2645e6b8b561f1162b14da531119bbf0b19fb0e4892b2f38f92665c609c72be6e66324dd55849bb545ce11f33ad733315d2291c1cda43f77b2ab3bff0f8562f58112a2d7a9b8f63fb41a0dcde288cef6e0c41419bd39d25f29aabfb286682b426ce29efae26d840630cfa0cc3d5c8e482dcb92a5769cae3bc63c0ffdd4609ccf29f35cb6b24a780fd102926e76232501e7f46b9cbcd3621ab2f4342c8390afaeb3bab40f38a364196440dafb319a492e12c74d404fdfc5888a",
+        "largo_sobre_bytes": 245,
+        "largo_qr_caracteres": 372,
+        "version_qr_m": 12
+      },
+      "qr": "OT1.GNN00000044888G0000004001P8 EIRN873TMMHMRUH$IS/9$-VT8U7N8GRD$T2C 6:6GZB7RGL-0MDKD4WIA.71*PW$4O7T%-MNLU3K51RRC727YNLKMEGMFFHS/5HMV:%CSA1XO5T5TWT4M A UJ5$85C2XJ7AL6$YB8JI*:P218JQMEQ7D/1/MCCEGHQKNKL*5VQYMNX1WSSH7QUISFO2L-NZQQ1C5OAOS:G4L5JYDI4K5SS3VGU76YEK3Y7J:HNZ5BOIY:E81MX2P/028%Q3$JTD5JWBCOM08F1JQ1NI3.ENU4PET8RD9*N4IC2SM Q6KSGJ9MKWMFYM977KTCEUCYUR8C6EB9$G2LY9H4AX/O33",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000003",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "R1-000042",
+          "total_centavos": 0,
+          "total": "0.00",
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000005",
+              "quantity": 12
+            }
+          ],
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "nombre": "valido_maximo",
+      "descripcion": "Limite del formato: 32 productos, ticket de 32 caracteres, total maximo y cantidad 65535. Define el tamano maximo del QR.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000004",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "CAJA-PRINCIPAL-VIP-0000000000001",
+          "total_centavos": 999999999999,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 65535
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000004",
+              "quantity": 4
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000005",
+              "quantity": 5
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000006",
+              "quantity": 6
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000007",
+              "quantity": 7
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000008",
+              "quantity": 8
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000009",
+              "quantity": 9
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000a",
+              "quantity": 10
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000b",
+              "quantity": 11
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000c",
+              "quantity": 12
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000d",
+              "quantity": 13
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000e",
+              "quantity": 14
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000f",
+              "quantity": 15
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000010",
+              "quantity": 16
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000011",
+              "quantity": 17
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000012",
+              "quantity": 18
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000013",
+              "quantity": 19
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000014",
+              "quantity": 20
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000015",
+              "quantity": 21
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000016",
+              "quantity": 22
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000017",
+              "quantity": 23
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000018",
+              "quantity": 24
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000019",
+              "quantity": 25
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001a",
+              "quantity": 26
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001b",
+              "quantity": 27
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001c",
+              "quantity": 28
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001d",
+              "quantity": 29
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001e",
+              "quantity": 30
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001f",
+              "quantity": 31
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000020",
+              "quantity": 32
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000004a10000000000400080000000000000a101a1e257c44300e8d4a50fff2043414a412d5052494e434950414c2d5649502d30303030303030303030303031209d000000000040008000000000000001ffff9d00000000004000800000000000000200029d00000000004000800000000000000300039d00000000004000800000000000000400049d00000000004000800000000000000500059d00000000004000800000000000000600069d00000000004000800000000000000700079d00000000004000800000000000000800089d00000000004000800000000000000900099d00000000004000800000000000000a000a9d00000000004000800000000000000b000b9d00000000004000800000000000000c000c9d00000000004000800000000000000d000d9d00000000004000800000000000000e000e9d00000000004000800000000000000f000f9d00000000004000800000000000001000109d00000000004000800000000000001100119d00000000004000800000000000001200129d00000000004000800000000000001300139d00000000004000800000000000001400149d00000000004000800000000000001500159d00000000004000800000000000001600169d00000000004000800000000000001700179d00000000004000800000000000001800189d00000000004000800000000000001900199d00000000004000800000000000001a001a9d00000000004000800000000000001b001b9d00000000004000800000000000001c001c9d00000000004000800000000000001d001d9d00000000004000800000000000001e001e9d00000000004000800000000000001f001f9d0000000000400080000000000000200020",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000004a10000000000400080000000000000a101a1e257c44300e8d4a50fff2043414a412d5052494e434950414c2d5649502d30303030303030303030303031209d000000000040008000000000000001ffff9d00000000004000800000000000000200029d00000000004000800000000000000300039d00000000004000800000000000000400049d00000000004000800000000000000500059d00000000004000800000000000000600069d00000000004000800000000000000700079d00000000004000800000000000000800089d00000000004000800000000000000900099d00000000004000800000000000000a000a9d00000000004000800000000000000b000b9d00000000004000800000000000000c000c9d00000000004000800000000000000d000d9d00000000004000800000000000000e000e9d00000000004000800000000000000f000f9d00000000004000800000000000001000109d00000000004000800000000000001100119d00000000004000800000000000001200129d00000000004000800000000000001300139d00000000004000800000000000001400149d00000000004000800000000000001500159d00000000004000800000000000001600169d00000000004000800000000000001700179d00000000004000800000000000001800189d00000000004000800000000000001900199d00000000004000800000000000001a001a9d00000000004000800000000000001b001b9d00000000004000800000000000001c001c9d00000000004000800000000000001d001d9d00000000004000800000000000001e001e9d00000000004000800000000000001f001f9d0000000000400080000000000000200020",
+        "firma_hex": "7c1cd0bcf6f076569d7ff8ba5ed321a557b0f107c35bd119e6803805660462dce546d1c59c3d5e3769c579958d26dfa3b3705e0db4bdfe3512a2b5d76725140f",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000004a10000000000400080000000000000a101a1e257c44300e8d4a50fff2043414a412d5052494e434950414c2d5649502d30303030303030303030303031209d000000000040008000000000000001ffff9d00000000004000800000000000000200029d00000000004000800000000000000300039d00000000004000800000000000000400049d00000000004000800000000000000500059d00000000004000800000000000000600069d00000000004000800000000000000700079d00000000004000800000000000000800089d00000000004000800000000000000900099d00000000004000800000000000000a000a9d00000000004000800000000000000b000b9d00000000004000800000000000000c000c9d00000000004000800000000000000d000d9d00000000004000800000000000000e000e9d00000000004000800000000000000f000f9d00000000004000800000000000001000109d00000000004000800000000000001100119d00000000004000800000000000001200129d00000000004000800000000000001300139d00000000004000800000000000001400149d00000000004000800000000000001500159d00000000004000800000000000001600169d00000000004000800000000000001700179d00000000004000800000000000001800189d00000000004000800000000000001900199d00000000004000800000000000001a001a9d00000000004000800000000000001b001b9d00000000004000800000000000001c001c9d00000000004000800000000000001d001d9d00000000004000800000000000001e001e9d00000000004000800000000000001f001f9d00000000004000800000000000002000207c1cd0bcf6f076569d7ff8ba5ed321a557b0f107c35bd119e6803805660462dce546d1c59c3d5e3769c579958d26dfa3b3705e0db4bdfe3512a2b5d76725140f",
+        "efimera_privada_b64url": "Mo_EPWXIBWNZwgcWIm228pj81jwc_Otn3rVSwcVAAmU",
+        "efimera_publica_b64url": "icumSjVEj9DFBDrloZGB-w10nubHp77piEMP5jmwQjw",
+        "nonce_hex": "9482faa45faad22214740588",
+        "secreto_compartido_hex": "9184997ba699be8750b8d7f49b72c9b513feccd87b61991485e36db49b56cf27",
+        "clave_aes_hex": "2a578d4e12f6ad83783a0ab6c1c703995179cef66a762af4762284574cc2857c",
+        "cabecera_aad_hex": "ba0a000000004000800000000000000489cba64a35448fd0c5043ae5a19181fb0d749ee6c7a7bee988430fe639b0423c9482faa45faad22214740588",
+        "sobre_hex": "ba0a000000004000800000000000000489cba64a35448fd0c5043ae5a19181fb0d749ee6c7a7bee988430fe639b0423c9482faa45faad22214740588ba9a2e0b887f2c17b0e488937d95adcc5e8d007e697335da1b15bc53aa2b2ab22964876d71e01dfc644cd707877e07a1888ff5407c4ceb7e5edd2553c97572747239a1fa34d410b5eddceb63a8c55a55c1d9dc5e59166d1e19e5bb35fb6e550062c5b4ab1cfb722ecf0f3426e084660d547958ad8c144dd5c611e76d6762ef7612bc0fbe00e0614917b6f59dd8a7ce60c50cc6920f18e6c2ed37dc3f790d7d400ac0d10620a6a3747448c5b76b74569f86a8f1a310f2fd728fc924d099b016a1c5db7e019aa207c4f1ee3e5b9f0064f4000f34396f1558de7c87ad2eead4c69e80fe110e58ac060702fdf11d3c699a85a09d7e3069a14ea08b03268463137a9a333c93871a1deae0636f69b114c6bcd63eb9da97994141845100381db827b03814bceec850514d1ddd375f2cccc330d5c67057da04478fd9b245019bbdc4236ed31071d75e0a20682829a9e86e1736b5a6a73311c9c3f130423b9fc59630ff08f42067f1d46373a4d39ea37a38357187698983282ea01eec77c274e18bad9d4d5156795be38103b46f1f866fb929118ccad492eb1f58c00f5c43005079d4687db8786592d109aa6ecb91350575d06a225b1b7d8b0b2f1f4ac904e6407548d65ae1d03f2c6df1cf3ba9f048a5d9d76b8cf18f2188683625f61d710d5eb7eadb6b9b00d193bed13b04d230719d71a42d5e91cfb42c64c4405ec59b311e8979015e473f14c63c17d595c700b18239fc7b7a01729627ac4e1f1139f2c64aa1775df6df4c96d249694d02d27dedf3cd4546300ecb5e77b87a99277e6dfb1bdad0465ac86d65d1ec7dd9b5c17e5bdddb93b3639d622438c6033c063fd01e7c02b3fac4a33aa9015fbca9464ae67950e43e9ed9dd506af36a7da6ec080d388b98a2cd811d4fd171497242625b577785c54d3a731f57762479475414f573118f7ba9cd0e1b14cb10a33c8f9aa347d972228d3689678d0c2ce1f1503c09adc813f746a8d3504df792abf10725c9ccb92ae1947864398858dd422bb5a37dfc00babd4dafaef983da01bbcffdda6aaba14b34796fbe9bcaa62d67889eedf869be0c8122",
+        "largo_sobre_bytes": 826,
+        "largo_qr_caracteres": 1243,
+        "version_qr_m": 23
+      },
+      "qr": "OT1.GNN00000044888G000000400+IH01L1X668I +O2K76JKKJGOV1/3K AP36O8AHK028D7 G8%YI*UVA4CJPQGQ2LV0PQN. 5NBH$P5EGM/BHJ*FW/L+.B 20+EDG 63J3G N3NL+H5LA5J5H$HEQZ3QUCC8R 5HI/0*BH90V5WFVYTU:BFW43LP5LE JELLKOU625273U4YT5FL+IBZMOT%R BBYZDEC30UNGZVPXA+LC $M*T3PJE.7QUQ6BHSP+CPUAL9B+VHZ$9Z1PPBT63DCCUQG2P:1:40KDC+:2C2VNHR24Q:+OT4P*+1Y7TM:T/$RTDFO$F7G15JQX54*TKNVEZ:ODQDZ.A21HTOUI62$1W:7IJT4EJJX%2Q0P$-FVOJ8:0EQUX*7O4KEYCF004R6.1EPABJXF9+L-UT-4P$DG172K9BDY00H0ULUUS72OJWDK*.F-FDD.9$PH5*4SNCLMFLL6CTIPD38VTUPCCGD8S2C*N$-7OSR%GJWC8 AAA47SCNMCM/R2I8U-6AVX9L/RJ1C**P 76+3PZ4BFO0F8I7OM690P:NPL4WUQSHE:*BG44L35QLLD-DA-633LNK6 MP4MUZG8-8KI:I%AW %UE6DB%Q*RE*XQ0UKY47%FEHFD6QGB+5-+3D6F-YERTH**JWCAHFFBYS3L072EZ:GGIN$92*SP PIE/3RCO*TBZ103IFJ9DJEN$$C8JQPOL3XPSV6A+EZIDDNB9*FSI10/3PIP*4T9$EJ4RSOSH:7K+D-8QYLLC89COR$QD9OUYA4%7D/Z4MW32V1CBNBXRZQJBMQO5OXK7XPQFGEMGE4X5MJI:YMBXC8687:OJ963HHZ70E098S2%Q720R47P$JM*E7KRFA809:IAZLX-3TE723PPIKO*BEAS03JSC94X9KRQU3UY.PD*87*1I.BLENCGJA:FNXV TRA+89FPA*CG+TNNRYKORRB6YRNUMF+J2Q4L1PLQ7138J%3GF0QVVQSKKGLS4C:HL4L96FFK%SU3K1:RJND KDR4L 01U67EDJ4:PXV3MLQ$C9TH8SOB.4FJ.ONH7D/34.E.EFESAF1V+92MSFO-P2J39UPSSK.6I*SK1MRPG4B+644DBO1GPSK6A2A19DPWBVJFL$6AIDV7XLT+00NPHINDNS+9FDC7OABJG8E/MW-F640--NJ9MKOV9PRJXN64W$LDQHKNS6V5ECVJG0L:3D54K8IV71OSEG",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000004",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "CAJA-PRINCIPAL-VIP-0000000000001",
+          "total_centavos": 999999999999,
+          "total": "9999999999.99",
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 65535
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000004",
+              "quantity": 4
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000005",
+              "quantity": 5
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000006",
+              "quantity": 6
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000007",
+              "quantity": 7
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000008",
+              "quantity": 8
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000009",
+              "quantity": 9
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000a",
+              "quantity": 10
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000b",
+              "quantity": 11
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000c",
+              "quantity": 12
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000d",
+              "quantity": 13
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000e",
+              "quantity": 14
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000000f",
+              "quantity": 15
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000010",
+              "quantity": 16
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000011",
+              "quantity": 17
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000012",
+              "quantity": 18
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000013",
+              "quantity": 19
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000014",
+              "quantity": 20
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000015",
+              "quantity": 21
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000016",
+              "quantity": 22
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000017",
+              "quantity": 23
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000018",
+              "quantity": 24
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000019",
+              "quantity": 25
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001a",
+              "quantity": 26
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001b",
+              "quantity": 27
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001c",
+              "quantity": 28
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001d",
+              "quantity": 29
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001e",
+              "quantity": 30
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-00000000001f",
+              "quantity": 31
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000020",
+              "quantity": 32
+            }
+          ],
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "nombre": "valido_firma_retirada_dentro_ventana",
+      "descripcion": "Firmado con la llave retirada el 2026-11-14 12:00Z; se escanea 47 h despues del retiro: vale.",
+      "ahora": "2026-11-16T11:00:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000002",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000005",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-14T11:00:00.000Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1_retirada",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000005a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000005a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "a86ec1bb3993870663cdedcfaddbc98a8d5d91aeaad934804f3752447c48632327de75228071bb66873dcd5f1b0e455fb21349a9211ee9d9baccef09b5423d01",
+        "texto_plano_hex": "f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000005a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003a86ec1bb3993870663cdedcfaddbc98a8d5d91aeaad934804f3752447c48632327de75228071bb66873dcd5f1b0e455fb21349a9211ee9d9baccef09b5423d01",
+        "efimera_privada_b64url": "c5ArOcM7E8QSZUkF0oRGZ8LgDRWTcap6QGwZr6fZIAY",
+        "efimera_publica_b64url": "OyqA2KmxYrQGoboEIxBfU_2eoqBYKOSQ4tW1sBotgxg",
+        "nonce_hex": "0a4c06bf233fe378a268fbec",
+        "secreto_compartido_hex": "9da60886275ddd1625349d36e99f1d7b0e4bf30c5e3fd2cfa6d109f20253bf6c",
+        "clave_aes_hex": "b95887fd0336656cfc87569d926f6a43d54f47ed933df92d7c5422782aa29ee3",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000043b2a80d8a9b162b406a1ba0423105f53fd9ea2a05828e490e2d5b5b01a2d83180a4c06bf233fe378a268fbec",
+        "sobre_hex": "ba0a00000000400080000000000000043b2a80d8a9b162b406a1ba0423105f53fd9ea2a05828e490e2d5b5b01a2d83180a4c06bf233fe378a268fbec2b46784f04f3e8364c0d5f800d37120e424b35e781ef96d6d6ba25ca64344d6492e26d2f7062c2f4cb25d1d3c6a1b8aea6dcef62fcdf723ed6cd899440b30ca026ec7a5614c160a2ea23fa9e9205236aa9d4c81e517442c01d46a96017dec1528ae72884044a18995a5d677815b3d5b987d2bdd65d93c069d1265233c2a482b8e7804e0d5628ef559fac8c2aa06ff0552e80c34e211f2351dc46664ce3f1a2c2bcfbbab80a3ecc43fe96d896bfade6030965024e3aa3196331c69535400db541f9ccf09c614012013c639999b4aad94cfd96f5583fe30f32a47f9bbccb",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400QL7:CGGKLNLCW$0ANNLJ4D2C 2W7PKN6BC+SJUSR/M-D3ZPGQD1H%0NK42YS-NK7%V8L5J9F7S01GTTR9D3C8U1WC26H8T 68JG43JP6R:Y42UCCZ9RPI6 DF9E3TOUUPUNQ:4PSFNB4L$BUP/V-JE:6RUHH388$Q1J-4/KF3S2X9C:QTXUVVKILL46LLKDPHDAXJ8OV3PILZ03ZJO9PHM55IO0.433JBS3DKX2%0RU7H/:NF$BREO$JQSHADROTNG:BT1*96+AOBUG8KHWHVCKAHUO*53VOJ84-K45%R/-CX S-PK4+NARNCD11$PE8W6HRJAON3TK815D0QI7J937D6$%IH486-M3QV IUBDCJC2OS7 IJZ$M8LRS2WX0VK38K-1 ZK/UJN4",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000005",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "total": "18500.00",
+          "created_at": "2026-11-14T11:00:00.000Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ],
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000002",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "nombre": "valido_firma_retirada_justo_en_el_limite",
+      "descripcion": "Llave de firma activa y llave de barra retirada; ahora = retiro + 48 h exactas: vale (el limite es inclusivo).",
+      "ahora": "2026-11-16T12:00:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000006",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-14T13:00:00.000Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a_retirada"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000006a10000000000400080000000000000a101a1da24b0800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000006a10000000000400080000000000000a101a1da24b0800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "1d5012f0c214a2860f40d92e22378ae0d8fb68de2d3325fb76816e2103a658984dd0e2e2c8ea94bbf3b8ba0354bdef6ac88d9c9703e9d77bbb414f3c37ddd90f",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000006a10000000000400080000000000000a101a1da24b0800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300031d5012f0c214a2860f40d92e22378ae0d8fb68de2d3325fb76816e2103a658984dd0e2e2c8ea94bbf3b8ba0354bdef6ac88d9c9703e9d77bbb414f3c37ddd90f",
+        "efimera_privada_b64url": "lf-qMBh2QfBjdZvZPn0X7WIR9_KT9dmlSBNxrE6CwP4",
+        "efimera_publica_b64url": "zyAdwtOBtV3guG31feD4HwxDyKigkAnyCpukegr6jyk",
+        "nonce_hex": "729086d4b69f366d3c942a9e",
+        "secreto_compartido_hex": "81bbcb7c021fde5b7c7866a2769449937b082affed4e54ef984e7547b3eed739",
+        "clave_aes_hex": "91fa24b30be3784b05b8b8351d47a99a726e45b76bafc3869a183972f9bde13c",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000005cf201dc2d381b55de0b86df57de0f81f0c43c8a8a09009f20a9ba47a0afa8f29729086d4b69f366d3c942a9e",
+        "sobre_hex": "ba0a0000000040008000000000000005cf201dc2d381b55de0b86df57de0f81f0c43c8a8a09009f20a9ba47a0afa8f29729086d4b69f366d3c942a9e859f6e63fd8ad6e7ac70f62e275a650834203e1a32e28d0db482521bc6f396799b61215601aed229e45f7f762fab2e222f4f0f43a7ccb9e10d7b80bb8a67d3f057a86d7e53a25a35df237e3aef1923daa4a210724041120d30277bcc3af7b0639d206b9e43e95355e15fce981392a1a72b210196428a7a4c7e0472fada4fdaef2b1fbaa5f15f89c29ed9062ef61c9e77004076025ee3af8cd88ff1b5e8dfcb8929c84ec938e5ba22093750f0d3f921c42ca5789d11c7d4f7dfd07f879f7be40b1c9d429442978a3b74bbf817374f899998a72d4de28a044b54e57d19e8",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000500E8QDY3AXQY-MIISO+D4-FOGVYO1NGPJDKQB1FF1VZKKH1J4IXLE12H-3NS*6ST7KH57+G:.DG2WP7R:ZLM5V*/4YYCOQ6D%7LJ6J$H+ M4HA 6P11J.SJT94P90QPQ8*S55G816K$56:5$-1Q9LKMNVV1FCGGMHVZQU3B+$DZPA8IBI9S4/F9AU/N4Q KP32O58VC2.36CTFKK7KDM*%JARDFQ83OA5MSD5QFL2SJKGK5190OI8XKF+-F4OE.QRMUREK5 QN6NUVIHU3K7Z045VM1KJ10F-E :BU8M:GR2PUZJT+WPVC59/9U87+NNJ71KAA+ZQ4C4:S57BF6B2O-QBDSM5GC7KE$SZR3YI8$I8HLH3YEGGVT:6ZHHJDJWW5YSSJO0/WAU F75",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000006",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "total": "18500.00",
+          "created_at": "2026-11-14T13:00:00.000Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ],
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "nombre": "valido_otra_caja_mismo_club",
+      "descripcion": "Otra caja del mismo club con su propia llave.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f2a20000-0000-4000-8000-000000000003",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000007",
+          "cash_register_id": "a2000000-0000-4000-8000-0000000000a2",
+          "ticket_number": "C3-000777",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a2",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f2a20000000040008000000000000003111111111111411181111111111111115a1e0000000040008000000000000007a20000000000400080000000000000a201a1e257c4430000001c3a900943332d303030373737039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f2a20000000040008000000000000003111111111111411181111111111111115a1e0000000040008000000000000007a20000000000400080000000000000a201a1e257c4430000001c3a900943332d303030373737039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "38cbde6a0c0c3193f07b7952436c5a2fd0f4e48bd86391520d9e1ba31f49c49c47e0420a2e4d301783ae6c69a8451a70ccf971f5697aa969a8b738b35e850e06",
+        "texto_plano_hex": "f2a20000000040008000000000000003111111111111411181111111111111115a1e0000000040008000000000000007a20000000000400080000000000000a201a1e257c4430000001c3a900943332d303030373737039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000338cbde6a0c0c3193f07b7952436c5a2fd0f4e48bd86391520d9e1ba31f49c49c47e0420a2e4d301783ae6c69a8451a70ccf971f5697aa969a8b738b35e850e06",
+        "efimera_privada_b64url": "fy1WrBoZdnVYdmldZ-m4Xh2DSXgWlP6KSgE7ya8p2O4",
+        "efimera_publica_b64url": "LjhTtjIb2AsMNawLBR9R4HXUgqyKMHiLQI6P6JZm5Dc",
+        "nonce_hex": "f3756a4a47d6932b5ca307e3",
+        "secreto_compartido_hex": "1c33b6b77e07b60c1f28f7b4fa41a952bdb61c3eab1f6e31eb352f7a959bd80a",
+        "clave_aes_hex": "61e252794480b7ff6ef636ba940698bfa7c3f37d13df702176fa87b5efacd224",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000042e3853b6321bd80b0c35ac0b051f51e075d482ac8a30788b408e8fe89666e437f3756a4a47d6932b5ca307e3",
+        "sobre_hex": "ba0a00000000400080000000000000042e3853b6321bd80b0c35ac0b051f51e075d482ac8a30788b408e8fe89666e437f3756a4a47d6932b5ca307e3bae02d1db9f1a84d9a3f3cf00fc7df651b4093d481d8d3f79a465b5e63d3150cb69dc8127277e6f2cd9b206f5503133b4f788261c918ac8960416218bb48671e27df364b47db4eaee9f2feb7a872de9b07c1ee590ebabd742fe56b1d0e788ed77957ac46851d501488cc052a1c02a1743dc0d3de2ef3b1b23db04a0ee2b819d33ee4855579b14a1f213529bf69a35b0bcc8d353f5420068bdc923939483c35dbb40e8a497180a8e093f1a2ded5f93d320c1fc64ca3f49c754b507d97ec3a87848d57d72d4b74d5335260fb3cf800e63c4620a70358fdfb9c479eb98abe",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400.$5AQA2F62ERKO1XXL6T0ZFAE+EHNG6LHYAFB78U8IR0JD%S0ZUUJDU39ARI0WB*:05SNTV5 MNKCLMMJUV7Y:1*AS1K3:UIUIG%ZQTMJZOB+RCXT2*3N8DP8LE$8TU:PN44SXAIJ242AWLG0JPO LQ7C2ICJUNS1D$15*%6Z39R.9+PT29WCDLH6S5:0.5UZ%1Z.NL26GODE$1R2IDFF2ZLC$GP5AADHHT0FO3MIKD 7DZQ4.5+KM.Z7DG9ZTS-B3Z.7N%GDHFUG9-84MC5/FD.MBU%P-W6QSAA$0 *ROA7.59H 6EYMVLHVFEWFLSVIOQKC2R6X7/N143PWWK3ZJKN9L*F*%T.5H3*H59RBO9*.QSIABYV%FVZ4T.%855LBBBH VJ29NKNA4",
+      "reproducible": true,
+      "esperado": {
+        "ok": true,
+        "ticket": {
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000007",
+          "cash_register_id": "a2000000-0000-4000-8000-0000000000a2",
+          "ticket_number": "C3-000777",
+          "total_centavos": 1850000,
+          "total": "18500.00",
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ],
+          "signing_key_id": "f2a20000-0000-4000-8000-000000000003",
+          "bar_key_id": "ba0a0000-0000-4000-8000-000000000004"
+        }
+      }
+    },
+    {
+      "nombre": "firma_alterada",
+      "descripcion": "Se invierte un bit de la firma y se vuelve a cifrar bien: descifra, pero la firma no verifica.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000010",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000010a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000010a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "8d4d947ed0d91fcdf768491e5dea433b1266355883973bc3d638ee44ccbaf54d6a45f7a157edc2e749809e23781a775cda497fa8da9608338c2af9f068dba708",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000010a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300038d4d947ed0d91fcdf768491e5dea433b1266355883973bc3d638ee44ccbaf54d6a45f7a157edc2e749809e23781a775cda497fa8da9609338c2af9f068dba708",
+        "efimera_privada_b64url": "EtdeNrqG8rnr0VFQVGhyIRjtkjJ-zgaAk2gbPSb8-ZU",
+        "efimera_publica_b64url": "NKbUTqmLRnAVmrogzhq4NHBeNJeK9Ac2svoUiZBQIx4",
+        "nonce_hex": "d6f22c28408e386fd10ec7b6",
+        "secreto_compartido_hex": "652d0b7433f172219c785c3b1807dcf3c81db8cac2014de07826aaf4ba78e523",
+        "clave_aes_hex": "e0d903bc198ea44243ab552e4bf4fe4a7bf4dc57c52add416e0b98b1ae1671df",
+        "cabecera_aad_hex": "ba0a000000004000800000000000000434a6d44ea98b4670159aba20ce1ab834705e34978af40736b2fa14899050231ed6f22c28408e386fd10ec7b6",
+        "sobre_hex": "ba0a000000004000800000000000000434a6d44ea98b4670159aba20ce1ab834705e34978af40736b2fa14899050231ed6f22c28408e386fd10ec7b6589ab51c627799e8c27c02e47ff65f4e911312a6d9a92f032a2ac696ca2b93426b255db13ea5ca809545ceb4d0aefced3a0a94311d0defe87090d6431e3500d5c6feb14f880302659c8dc15281bfcd710c530a844d14727305b7035296f122ba1e8537ce5bc1b296f53a312f2da13c58ed5d71cbda2d544d866ebd74c39e4cbc1bea4810cfe43624889c8c0479c7ff90222d8aeca966d4bc246b946e19081b089c60720279b03f571ba46ee7d309573663762e08127cb0f7416195266b21cdd706b8bf59840465a611aa7698ef60cc4af20e48b7654ea6dec92eff1995",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400NT6Z$QNJLW+8+W2%NNM2Q-CNB9E8T6MPH1-08SM$Q2:AIZJ4 7R9Q5B78267DJQ6BP29BE+M7KCPKJIQOKG0/7G82CEFI4G2BNRK.5*E5X4P5PPXRIOOD0%BH-70RP8*I-5Q7HQ*/V8F72XICU3 EUGAE-3R% 3X4027PVIMY8HSD0RZJZJO5IGX/P5P1$E1MX94LENW0+I0V3JPH4S%3L27:QB/PM30V 96QY5DS7F0UGHE8QRQTAY:GZ.N%WOOV9 N3/49UCQ0%67CHOVHZHF*DWJE4EPHVILA+Q8R4IYII73ZI3RYJQIECHFF08BM3-0EPUQ61B$PC* 57F2XGM.B8M%IKOD01QA%0P8O1VGC%CMA2U:EZBU8$P1RUU89E CD4LMJPABWE3",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "firma_invalida"
+      }
+    },
+    {
+      "nombre": "contenido_alterado",
+      "descripcion": "Se cambia el total despues de firmar (byte menos significativo +1) y se vuelve a cifrar bien.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000011",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000011a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000011a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "88ec8a873e16466d74d76d840d791295f0809aabf2faae6db20510bee0dff9ef9f7cbe490bf8f65a21ad17855628af7d2a14609f29a8971374631e9aee8d2b0f",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000011a10000000000400080000000000000a101a1e257c4430000001c3a910943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000388ec8a873e16466d74d76d840d791295f0809aabf2faae6db20510bee0dff9ef9f7cbe490bf8f65a21ad17855628af7d2a14609f29a8971374631e9aee8d2b0f",
+        "efimera_privada_b64url": "QoCcVPKLqVxt0mkxEeJevyJA4gXYwLGC8HBSbYoZTG4",
+        "efimera_publica_b64url": "P_Ejkk3TOS6O6TYhWGLm5FwHtAlayXXprV76k-urlnw",
+        "nonce_hex": "f1fc4c0ea90dc22f06226d94",
+        "secreto_compartido_hex": "21f430316435b564d295a3e28b718cff6c173cc96e01f5de2712ab56df57664f",
+        "clave_aes_hex": "76c91b3905cc318c0d7fec70b9e056e7d5d924b38cae8a7aea8a3c50b64aa028",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000043ff123924dd3392e8ee936215862e6e45c07b4095ac975e9ad5efa93ebab967cf1fc4c0ea90dc22f06226d94",
+        "sobre_hex": "ba0a00000000400080000000000000043ff123924dd3392e8ee936215862e6e45c07b4095ac975e9ad5efa93ebab967cf1fc4c0ea90dc22f06226d94cd6b71b24f4cb5d3305f7bc14232c318d1ef57cdf3f0cc8e67d4c48fcfb3c35ac42fbf55624d4e443f8d19a42f7299e578b7c3d91c5fa010df28269e13782227375000da4b43fdbbb5b1999b55acdd0745f6612f03d448fecb99cd8a30085ab3d3c439fc767b01aa70445a07295a0e7d98af2d08a7aa48c3177fbad599d526047bba4cb07ec1be2a9765d8ea21422629b30f7b9125b845cb1d696c59c17753d0629848cc1763122aca7b0996cb7f0d91eeed57bd35d15207cc7a453de58e1cdcfa31a960105af4c2559f5b888547259032fd5aeb8fb6aa114e7c946068",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400Y38GM4X$9DA703I.$6 7BN8TOSB9YMLLBZ+EC-LMUVVZT41JSQUUR9WGLVOO+Y0H%DR/P GE51AH:M8561TFQG8*TODOQM4BX$UV%PU5D9%OQBQFVO3 OL8OAJCB+9O18*A3-:5MKJXBF7YOIQ3QAKN9SV*4YK2DE4U:6%407N9K3WS/M%IJH$AI.R0%8*CCZL0BA9BXPD:PB36:KBWYQ*E71:EL90U8E7HBBA5J$1RDJ8V5$8L.89U/2*RN6KJC 4*SFCV941G$1OC6J0JR9944$4TSM/RFQY42$8EW3HVDRKO QA+KC6992/2FD2+QPO91UWP8W1A9U64B7 6TGAB%P+X8-0T8T3ESVPIL132I.U4$AWPB9%GVX43K6AMBP7IMMLM-94YIE2",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "firma_invalida"
+      }
+    },
+    {
+      "nombre": "cifrado_alterado",
+      "descripcion": "Se cambia un caracter del QR dentro del texto cifrado: AES-GCM rechaza.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000012",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000012a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000012a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "790de0d0a0fb3538fcde547afe6f896c4dda31e4a15414997fcccf78ac211f1cce4b912dab6517fc895e687009ba6bb36ed56abc6f21f21bd44ee5e90f01250e",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000012a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003790de0d0a0fb3538fcde547afe6f896c4dda31e4a15414997fcccf78ac211f1cce4b912dab6517fc895e687009ba6bb36ed56abc6f21f21bd44ee5e90f01250e",
+        "efimera_privada_b64url": "u_9efooJL7MQcZ3_ZvGMP_pxtT9I5bczTfbE26BOrgg",
+        "efimera_publica_b64url": "NTdKezG8UoEbTc94JbnbmUxzg5eEQiKgG_oCwMCGRHc",
+        "nonce_hex": "eb6bca45d079e9f96332038a",
+        "secreto_compartido_hex": "b9cb0c2ec0cd763b1eb47ebf6269275499f90753064974f2a5cb2ff5f1ec185b",
+        "clave_aes_hex": "36db04a15f1f722987e0e597d9a848893c0417715d9b25061f9bef2f198e378f",
+        "cabecera_aad_hex": "ba0a000000004000800000000000000435374a7b31bc52811b4dcf7825b9db994c738397844222a01bfa02c0c0864477eb6bca45d079e9f96332038a",
+        "sobre_hex": "ba0a000000004000800000000000000435374a7b31bc52811b4dcf7825b9db994c738397844222a01bfa02c0c0864477eb6bca45d079e9f96332038a00bbab793333ec8ba1b41d1ef7196660a2c31ead641123e26bd7cdb53f575fbef25e334d38132812024690739f5d775a3805b8bafcdea71ff4dbfe27228da7a0e56ab93c364ffd19f1195ddab6b8b8b418734a9a4e9e983595f7154888b9b8e1865a03802663085336b6e124b178dcf8b87139a497ee9db8f34b97207764d84b281ad9e2ee6f83a6b0ee37caa0fffad6fda7bf5b7e141636201a0400ba41882915b8779653254f06d7e2da8490c02673cd25e6929f6e3317c7a6cf15b34d7dbdbd19fe752bdf126decabf1d1c3d15d0d70242f0d2a28f81677b6307d14",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400XW6WI9.C6GJAEK3CAQRY4CYR-T9RSGIWG:G47O3TF0BFOMT8CYTVPP:FQ2QTEOC6K0740MULCL6U+T-JKTU3WAVI.C.PKN*3CTC6O4MSDB0QF08U4C SU%L6047/25.C0YBIR6K:3FV37+FNO/VX5L/.U%5WPG4R8L50TZIN/%6%:VQLU-%BL4NYFN443IJ9B.9+AJ6/I3V2 CHYGNE:G-J0H%4G21B-6 KSRJM3.RCEN-C7E9JB.J3YUX4J94FLFR635NORJ6U.SGOGMH27+FK:VV03WR8OB.FG 2S24YM0QONR9HPX2E5F0NAP:96DR5SRLDIX%42.PV6T:6KTK6ZAP38Q1UME+FY+NQ7WQO5$E2H-TUPU:XOGYB/7EU.5$E5FGV16F%56K0"
+      },
+      "qr": "OT1.GNN00000044888G000000400XW6WI9.C6GJAEK3CAQRY4CYR-T9RSGIWG:G47O3TF0BFOMT8CYTVPP:FQ2QTEOC6K0740MULCL6U+T-JKTU3WAVI.C.PKN*3CTC6O4MSDB0QF08U4C SU%L6047/250C0YBIR6K:3FV37+FNO/VX5L/.U%5WPG4R8L50TZIN/%6%:VQLU-%BL4NYFN443IJ9B.9+AJ6/I3V2 CHYGNE:G-J0H%4G21B-6 KSRJM3.RCEN-C7E9JB.J3YUX4J94FLFR635NORJ6U.SGOGMH27+FK:VV03WR8OB.FG 2S24YM0QONR9HPX2E5F0NAP:96DR5SRLDIX%42.PV6T:6KTK6ZAP38Q1UME+FY+NQ7WQO5$E2H-TUPU:XOGYB/7EU.5$E5FGV16F%56K0",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "descifrado_fallido"
+      }
+    },
+    {
+      "nombre": "cabecera_alterada",
+      "descripcion": "Se cambia un byte del nonce en claro: el AAD no coincide y AES-GCM rechaza.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000013",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000013a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000013a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "4e5ec80c739a1b0a9ab552c59be7c703970065f6d38925f701f0b86e6b5d823f0c2d2b2fed7b901cde15514f91c078c8b8444c49ed6ef6652cafb5031f31e400",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000013a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300034e5ec80c739a1b0a9ab552c59be7c703970065f6d38925f701f0b86e6b5d823f0c2d2b2fed7b901cde15514f91c078c8b8444c49ed6ef6652cafb5031f31e400",
+        "efimera_privada_b64url": "puK346tyXKKuY3_OnQpVO-OpoIixWXMJrDjuzffgy5g",
+        "efimera_publica_b64url": "Xkhls-Ug9XuSPr6z7Fgf-NIC4CS1pXat05m4ztKBOkA",
+        "nonce_hex": "3a7b2bb4d088c97a5392a558",
+        "secreto_compartido_hex": "a789556d1bfa523effddb7f0403856c2e1fbd31a063c7b6bdaedc116e7640000",
+        "clave_aes_hex": "92d503a91c3a172824f5291a37f27b0d08bc3d7f7a01f3349ea4d0260b5023e5",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000045e4865b3e520f57b923ebeb3ec581ff8d202e024b5a576add399b8ced2813a403a7b2bb4d088c97a5392a558",
+        "sobre_hex": "ba0a00000000400080000000000000045e4865b3e520f57b923ebeb3ec581ff8d202e024b5a576add399b8ced2813a403a7b2bb4d088c97a5392a5580969eaacb2d68c96d6aef302089f3f60057716367e5e3578c066b228a1fd92559088c0bab312940a74f8b3a78c15d753f1eca6f5323ed1877ed7b6b847749c6bb61ce493e98760b4c54a9dd0a0f9e8a8b9e25c2269821ff1ba0b085fbba18cb72511889d92ed66ee1302e837f0cefc672c0d4aacc33b5e44ba53bfb8cb0b0998fb4e463fdb0b615421189b7353245e57392e143d8017d29570071e1fbe8fe7ae721214fbfaf4d65c0c27ff6041edc3e9b56b038887823b4b1da1445823abb01145d5a4a41c8e1e590443128f9302b9921d2286da915d6decf8bb92f5ce",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400G-BP%CL/SN1V/LI*4OO*T*14WOQ5FSG/M60FYXQFGNORQHG7VH7SN5EGQ8LPJPAS+KO811UTHRMZYHD6RKWU241O084V0G 2+/F8Y6OEONNMOLKLMIACIIGOWSM8WIJZE1WM-VH/9RCQU 4L$F6:LQQ1GL4NM19%YJ01NF+SNNT6ACG.OZ.JYFKPITLMN6TBAFDW14HNNS21IWNNZH*U48CH%PIP0D6I22GT-JU++VRP5 J9TUOC-B:ONUAO4UPQ91TYVS*85VRVDCC84FTJ:MAV-BDA76P2V8G:RQE7EG 334O0DT.IEGT2TWVL4R6O1 CW2F8NYO3.M4K0+5HEM7PX3 S8-M4SBMC$8S KKR3T$3BO0QF2EQIVKNXU372H/GIF+D0KV1QIQ4"
+      },
+      "qr": "OT1.GNN00000044888G000000400G-BP%CL/SN1V/LI*4OO*T*14WOQ5FSG/M60FYXQFGNORQHG7VH70N5EGQ8LPJPAS+KO811UTHRMZYHD6RKWU241O084V0G 2+/F8Y6OEONNMOLKLMIACIIGOWSM8WIJZE1WM-VH/9RCQU 4L$F6:LQQ1GL4NM19%YJ01NF+SNNT6ACG.OZ.JYFKPITLMN6TBAFDW14HNNS21IWNNZH*U48CH%PIP0D6I22GT-JU++VRP5 J9TUOC-B:ONUAO4UPQ91TYVS*85VRVDCC84FTJ:MAV-BDA76P2V8G:RQE7EG 334O0DT.IEGT2TWVL4R6O1 CW2F8NYO3.M4K0+5HEM7PX3 S8-M4SBMC$8S KKR3T$3BO0QF2EQIVKNXU372H/GIF+D0KV1QIQ4",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "descifrado_fallido"
+      }
+    },
+    {
+      "nombre": "firma_retirada_fuera_ventana",
+      "descripcion": "Llave de firma retirada el 2026-11-14 12:00Z; se escanea 48 h y 1 ms despues del retiro.",
+      "ahora": "2026-11-16T12:00:00.001Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000002",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000014",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-14T11:00:00.000Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1_retirada",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000014a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000014a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "77091c06f1dae38537ef987e1541914f26c75f2ba832033e495f53f9ce9dfa1ea019874a7a338388feb81aeb405df35c625c76ac7a87dbaaf655fb3201c0d000",
+        "texto_plano_hex": "f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000014a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000377091c06f1dae38537ef987e1541914f26c75f2ba832033e495f53f9ce9dfa1ea019874a7a338388feb81aeb405df35c625c76ac7a87dbaaf655fb3201c0d000",
+        "efimera_privada_b64url": "bIP1R944r2W7PYaUG-DxoW5BzGn7j6cd8wV5AAqousA",
+        "efimera_publica_b64url": "A22W8ETY8I6dB2ocTiBSsb-GCUYJzjxY9uQm3ELiSHQ",
+        "nonce_hex": "72a440f140afb67de5bb0f97",
+        "secreto_compartido_hex": "d7abf783579957a562f2a00a75c8870c2a3faf43ff249fbc09036b0d868d0578",
+        "clave_aes_hex": "e4277d7975dfe947757e4c70e37d288f7ae7f3f8765785ed9df760504a669f8c",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004036d96f044d8f08e9d076a1c4e2052b1bf86094609ce3c58f6e426dc42e2487472a440f140afb67de5bb0f97",
+        "sobre_hex": "ba0a0000000040008000000000000004036d96f044d8f08e9d076a1c4e2052b1bf86094609ce3c58f6e426dc42e2487472a440f140afb67de5bb0f97a48e15a9df6bec27af30cec3602f88db7695d9d11abff7dac93d5b86de8f7c77bbe3406bb051b478870a16bd82d95e5543dca8dfcb7a22b423d7d9d5b9f795bfb34c05d70f76023f2f00a47773ad2df8609d7d58ef6808116884e03e3a80d9ef12af6d351aa43343c82c304c400bea0616f739aceec48630baf4ade1eb66bf0dde675d22981a00df9698e41a54e2b95296e47ca9abac79b29f24114ac8ec3c53d6c25b4093918bdcfc607bf68732d8bcd00f15a7451cdc83f3c7823ed47272f43bff9a17ff44c01d196abbbc638cfea0c6b3fdae1d6ea1a3da9009c97a",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400MJ0U3JTV8MIUE%JTIDK*9JKAP9OY71ZA1DS7O9V3-4MK88798MEK98:7873N-1TV/16 KAX20BSK%TS6MB6Q87CPDHR:E6OR7H30FV$JPUPB56S3XF*XNL682DMU MA3HG*2HOGT-B2Q8VFLPWPJH4+N4AOR.MN+-I0UMAX0/.1ZC0H.5SZK3SEN 5S9C3%F/BU+01Q9DVFS H7 ORDG2C DPG3SL6YDPY46F48FQTT+24D7E8UH/GPSN8:L7YT*6OA5S$YBDAJ/40W1JT$S+WACJNI3J8YFSVLEHFF5KG821IP8S7X6R5OBMTITUHX+V9UF54H:HRSDQ8X27X8L*R$ U.KGQ%Q/NEEQ7RLJ8CW-COQ930XNEQCO8WH5P73WJW3OJKHSRUA1W2",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_retirada"
+      }
+    },
+    {
+      "nombre": "firma_retirada_ticket_posterior",
+      "descripcion": "La hora del ticket es 48 h y 1 ms posterior al retiro de su llave de firma (aunque el reloj de la barra este atrasado).",
+      "ahora": "2026-11-15T00:00:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000002",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000015",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T12:00:00.001Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1_retirada",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000015a10000000000400080000000000000a101a1e43a7a010000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000015a10000000000400080000000000000a101a1e43a7a010000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "a6c5c8874dcad51d2b3c9992da00f5f52995e83b3bcfb50812a2ca6023c1edf71cfbccc148c31173b25f937a2a3351f17fe3c877b08e71b55d79a69f57dcae03",
+        "texto_plano_hex": "f1a10000000040008000000000000002111111111111411181111111111111115a1e0000000040008000000000000015a10000000000400080000000000000a101a1e43a7a010000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003a6c5c8874dcad51d2b3c9992da00f5f52995e83b3bcfb50812a2ca6023c1edf71cfbccc148c31173b25f937a2a3351f17fe3c877b08e71b55d79a69f57dcae03",
+        "efimera_privada_b64url": "ZtbuHqEpStcSvVJE3xL5ISmasza3RQczRv8fCYIylwk",
+        "efimera_publica_b64url": "7RCywhQJcZTOvpGYpF91BFJqMKmggCyTO8SAzssFWmc",
+        "nonce_hex": "e7bb91f02cf97fe1b56340da",
+        "secreto_compartido_hex": "e3e563dfc7950e1ba94b5d122fdfbf3032a6ce86bc7c720c0f1dd53c05c5ec7a",
+        "clave_aes_hex": "a75f68bb214f8357aefe5e0662d641d3c672dd21e351eca222f046842bb1545a",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004ed10b2c214097194cebe9198a45f7504526a30a9a0802c933bc480cecb055a67e7bb91f02cf97fe1b56340da",
+        "sobre_hex": "ba0a0000000040008000000000000004ed10b2c214097194cebe9198a45f7504526a30a9a0802c933bc480cecb055a67e7bb91f02cf97fe1b56340da3b3c74089dd0d77e3db9c2a41e8aa39e3ca9b515498cee7e13fb333765c89877427ce5eb3017546c6e6ae528401f0fdcb412dc1d1b3829c03a50fdbbd1ff4aa5827b4c4d419364d2701990e5bf16ecb15eaf2076583c0c4504c61d1f61face611a3de558888c585c28fab12a998d65a8d7e74d7d91ddc3fe606bdb1d384f37937a6f5cd3a884cbdd2af41457d499737a9071210d28fdeb949373640f0e9ff18aaa59ee44f62ae05622f85a1bd6fabb2681f9f39c164ac0186b4961b45b8922ae0427dfebadd07846b2478806e416654fce006e3e732e8647e0be66b374",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400S/T.QM:N26GE66QCII4ZKVZE%IA$663DKQS50P7YCG/TPDJBDDTAKI%U5M7G+-M.88:L74UEZ.J-AR6 7DROX%3 UK4U77+MID9Y6UUN2GL61*CGCJAI8:2TQ36CUA6/DT/SZ48A02IYM9$R%J3NC5XG7K3WTOQTJ9DMG3T92D8PXCW7EDEI37ON-TT/BU44/6B O17R0UU3HHC34QCE3W:S BHU7B585*HMOIJE%CBDR$Z9 JI:YON8CNVRF57717NLF3XBUDLYYPGJ5WP2K*Q.QEWBI1848858ZT$SIATC8%14OU4OLL5UI5VAGS.I4RHB:7RUTNIJG*ZU  2 COFPD$FCXPBDH4SN0%DS /LA9F9OM$8HP$SF C-1Q7.DBPE+/GOISB:CQ2",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_retirada"
+      }
+    },
+    {
+      "nombre": "barra_retirada_fuera_ventana",
+      "descripcion": "Cifrado para la llave de barra retirada; se escanea 48 h y 1 ms despues del retiro.",
+      "ahora": "2026-11-16T12:00:00.001Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000016",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-14T11:00:00.000Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a_retirada"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000016a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000016a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "0a167c34a1859bd924b6f2c0d8ec1075f9f2365a162b7f4477d44dca89b7a2fe141c2e479ffb40cf907c6a0666ecd5aade39e3fc943027815ae464b297bb1100",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000016a10000000000400080000000000000a101a1d9b6d3800000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300030a167c34a1859bd924b6f2c0d8ec1075f9f2365a162b7f4477d44dca89b7a2fe141c2e479ffb40cf907c6a0666ecd5aade39e3fc943027815ae464b297bb1100",
+        "efimera_privada_b64url": "lfNc4K_FJEVmR3rqDpNp0nDO-V9Qz0qpxRPPqGy9glY",
+        "efimera_publica_b64url": "thSFBZVWiT3Jjof26ZamrSa4Vt2TI15xw36tynxRGCo",
+        "nonce_hex": "0d6524c379bde117814fbe05",
+        "secreto_compartido_hex": "5ef3615d3c341f9fccb35ac85dd3555dc80d7e2930c9fda6e409a461ffb1de61",
+        "clave_aes_hex": "0d71594022ea807cd620242eb1129b0a31d8b62fefbff87484ddd228f2116c4d",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000005b61485059556893dc98e87f6e996a6ad26b856dd93235e71c37eadca7c51182a0d6524c379bde117814fbe05",
+        "sobre_hex": "ba0a0000000040008000000000000005b61485059556893dc98e87f6e996a6ad26b856dd93235e71c37eadca7c51182a0d6524c379bde117814fbe054700adea5cdb27193115c6e3c202e062a8e9c62ff9eeec70121c5621be18c6d96411d7c0e9ee7a6881afd269a6409cc4e1991ebecac759e8452eed2bfd44398475a46c1316503995d2397b0b0a1f84e54805c7d804cec75772750fda32b87bc5dcee431587b332171382292cba32e97a64b5a0a9028f0040b3e784445ce3f3b1a86f4397e815b40d5e83935bf447b44e0279abdfa85ee8e710561a5d8be6d506b2a266bcc6dfdc535cd012180493df97e9a62c13f43fbf249e940fa9a3ba590c7d0bfadad1a3618408a2d36cb700c7012166fbb319e3b37524ca970e9a",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000500$0NX GP*IXFHSLPL8H%NT93LC+47:A2RIC.B6WOU/LAWFL239V16T4PHFNKSSFG01O-/8H:LBXBJ.4A96K6PVNOMGS-FLK2P$QV3+T1D2:*AJ1OA6PCTCHCR PTGLFYHG0RQZ0L$ JINS+*3QSPLGBPX8A:T 0W9C7B*E$TD. 2QC7.PQ:OFQC11 GW49+BPFR019P6LE802OI65TF%-RSL8:6H/E6:K2A95BONANT-WC:DKPE0J10KXMKWGJXBF U9DLNO8DFTDYMU.BDSIU*UXZM3E0YWL$CL/JT.22:E3*UH*-QAQMK:CG6PI%R0XB.C21Q0:BS9OTXP5M*UH7O62K4:1JVKQBBG F3WVRMQYEC541YWQ36N57P0A4+ VCC3-UMDT4F4JJ3",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_retirada"
+      }
+    },
+    {
+      "nombre": "ticket_de_otro_club",
+      "descripcion": "Ticket legitimo del club B (firma y barra del club B) escaneado en el club A: la barra A no conoce la llave.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1b10000-0000-4000-8000-000000000006",
+          "club_id": "22222222-2222-4222-8222-222222222222",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000017",
+          "cash_register_id": "b1000000-0000-4000-8000-0000000000b1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_b1",
+        "llave_barra": "barra_club_b"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1b10000000040008000000000000006222222222222422282222222222222225a1e0000000040008000000000000017b10000000000400080000000000000b101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1b10000000040008000000000000006222222222222422282222222222222225a1e0000000040008000000000000017b10000000000400080000000000000b101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "cf38b6318d41d94d9f78a3ad20b0a2e25f36470a31e630562f1fded3d382f67eb19866a3741d16d293d37dd60ded20e9dd62abd27702cb13a9281e247ddb960a",
+        "texto_plano_hex": "f1b10000000040008000000000000006222222222222422282222222222222225a1e0000000040008000000000000017b10000000000400080000000000000b101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003cf38b6318d41d94d9f78a3ad20b0a2e25f36470a31e630562f1fded3d382f67eb19866a3741d16d293d37dd60ded20e9dd62abd27702cb13a9281e247ddb960a",
+        "efimera_privada_b64url": "yhFXDH_a8C4jBZPiC-AAqi5GYDD5hTf6MGxw-uQ4Z24",
+        "efimera_publica_b64url": "Ar4VAI1f9MF6fTL67X70KhhS1ZiCfI48t5XGmSGHQj0",
+        "nonce_hex": "a72ce36e836fe198b3261050",
+        "secreto_compartido_hex": "ebd4f5125627bd9c4927c697a059759aa28dec3a5ea8f828accce21cd806d430",
+        "clave_aes_hex": "752ad99f2b936807680e12d375eca97bb8b8a17b4d33b18d954bad66dbf1e2c1",
+        "cabecera_aad_hex": "ba0b000000004000800000000000000702be15008d5ff4c17a7d32faed7ef42a1852d598827c8e3cb795c6992187423da72ce36e836fe198b3261050",
+        "sobre_hex": "ba0b000000004000800000000000000702be15008d5ff4c17a7d32faed7ef42a1852d598827c8e3cb795c6992187423da72ce36e836fe198b326105019a4bcdb7825fa141a2b3a385566d83d8c66ed325bcebf41057c79249ce99f2fd0bc5ffd85dbc215de5bbfcb48f3211853dba9e5ab9a5220fe61e84756ca1fbb1aeaa14fc7ab5b4d29fb1403c370d6045627cd74a0da35ed71fb73c2de24458642e456788aec933654c1e12910253aec9920385b44aa8a6e4fbfe4383021ecf91fa8b7a17a342b4643d1d8eb770f2706f676e6d22061e96f430c7db2ccfeeed4ed298ec03d8a9a9959c390d3b3edcd7cb5d245a9d6cfd8721d29e31f5df93685405be7f9f8420ce3692c1880f7f0b90373b2adc9e7e06c3b37726d7469",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.HNN00000044888G000000700RF0LT2B*HH.U$LF0K631U1*UG3350REMG7:HH9N 4PXA4$G816L$XSWRGHNS7TM 22*A3H*NM8FURV*D39G7$ZA7FRWXHH:TCRB18O9V07EFT$JQ5KLHQ36CM-G5OO/4S4BO0A9C842RANLLAVL9HA67WIGTX/AN045I3UHK+APIOB$D5%N2$VON2R5+A /P3FKZ 6JIEOSEX3SNZ8OK8--AEPHLRI7WA-KS%129K75GJR57SU8NMHU3AE%S 365/T404T9N9KF8L5 P81JRE2F0.447V58T944:MTJL83+F8-PU8U8:T42I4Z7MOJTFB+DIQXM:/PG:MD 817RFGR+U33WSR*B7+6568UETEHVES1EDDH43MFVNHN8SET/L5ETWUDJ07U$DF2",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_desconocida"
+      }
+    },
+    {
+      "nombre": "firma_de_otro_club_cifrado_para_a",
+      "descripcion": "Firmado por una caja del club B pero cifrado para la barra A: la llave de firma no es del club A.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1b10000-0000-4000-8000-000000000006",
+          "club_id": "22222222-2222-4222-8222-222222222222",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000018",
+          "cash_register_id": "b1000000-0000-4000-8000-0000000000b1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_b1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1b10000000040008000000000000006222222222222422282222222222222225a1e0000000040008000000000000018b10000000000400080000000000000b101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1b10000000040008000000000000006222222222222422282222222222222225a1e0000000040008000000000000018b10000000000400080000000000000b101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "a16a14630de5b29c66d873e00fc23a97bd4464da87fea1ea85f92a6d4d1d4b160a7e87b2241316f3d41f11f0bfef9d96b1e2d9ed44f091e6c9f6d829da613f05",
+        "texto_plano_hex": "f1b10000000040008000000000000006222222222222422282222222222222225a1e0000000040008000000000000018b10000000000400080000000000000b101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003a16a14630de5b29c66d873e00fc23a97bd4464da87fea1ea85f92a6d4d1d4b160a7e87b2241316f3d41f11f0bfef9d96b1e2d9ed44f091e6c9f6d829da613f05",
+        "efimera_privada_b64url": "2MktbHW0J1trExF_isqkKZANE9kzxrluYtbtzpXxCck",
+        "efimera_publica_b64url": "DAIK2GRB3vxHSTUGgBPpM0kY0W1ilhD4YNRZk3GaWSo",
+        "nonce_hex": "37573f0844286641600fb69e",
+        "secreto_compartido_hex": "9388f13eb3294e9748bf7dca6efa0d315bbe724647bc7989adeccb7502a1cc74",
+        "clave_aes_hex": "13f9a1557daa1627f241224839651ef79e8482fab49648d6a86d50099c6bfe00",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000040c020ad86441defc474935068013e9334918d16d629610f860d45993719a592a37573f0844286641600fb69e",
+        "sobre_hex": "ba0a00000000400080000000000000040c020ad86441defc474935068013e9334918d16d629610f860d45993719a592a37573f0844286641600fb69ed2c3e2a373fcde1af94b67b60a1f836c7f9a28b0f4951736d36dd2c2dce12317513a601be83bb8aa8ea8727fec77e18ef3825bfcd8a6d06ae1d2ad7ca792e991dd9424cbdf6d8aaf9abd9773d707d153584bbf77ed52cf810ab480bb1bff67a73f0054b7a7df4bb728ed7cccd318a2494059c533284c3452519b64505e1ad0535d0536866d3062a84e9e7eae2ee0c99e9cf0dc6adfc32186fb45365612be23408a134d9c558b27cddc2a83b11627bed0065fd8a6eb9a5725dfc32b857a1bd2d78ef815fc41e96977c26015b08aec7016c654323c31c0ffcad1fb810ffd",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400EN1VG1FUCO8SO09TV6R8GTLT$A9ILQ%KCO62%ACQEBCGEBCB$:6Q/7XR8W-CL6C+3N0TQETS$TEN3S9NV05DQC1TRG-5GL65I-U2.2ZWQ:SQP-RSJ44CAX6C6GTOFNP1IGLEA+T7NSDZUDSBMHRTFQUOS.-LD8LXNTO0SET42BS/NHDPJQ6JC8R$KQD7BA9O40ULAQ+F1FCGCO3U4DI/7.VA0ALXP9$75/YF+UQANK368%-OB45TR6BEAUUCF+B6FQ8YB8+67 DBLCB.9U0GU-5:LP $J-%R/CSWA4KYV5*6SG2OK4MKHN 9T AJ15M$R8TG1 2N5OB 0MHREZTY0B/CSQM5TJFKTQF3I3Z2/E8:EDZPOHX2EPHT7EC3PZF61D67FWPOQ9EGS5",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_desconocida"
+      }
+    },
+    {
+      "nombre": "otro_club_en_contenido",
+      "descripcion": "Firma valida de una caja del club A, pero el contenido dice club B.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "22222222-2222-4222-8222-222222222222",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000019",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001222222222222422282222222222222225a1e0000000040008000000000000019a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001222222222222422282222222222222225a1e0000000040008000000000000019a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "0f7d63b89f25aab0d25fdcab0828bd08e4b4ab19ba7daaa047063e17f123eeabba11165f62ea132dd026911acbb65c90e5b7db79e1220dcf4774d02ab7c98b05",
+        "texto_plano_hex": "f1a10000000040008000000000000001222222222222422282222222222222225a1e0000000040008000000000000019a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300030f7d63b89f25aab0d25fdcab0828bd08e4b4ab19ba7daaa047063e17f123eeabba11165f62ea132dd026911acbb65c90e5b7db79e1220dcf4774d02ab7c98b05",
+        "efimera_privada_b64url": "4bVTlb9NNMSsas4Ugn6yAIDoV2HwKZCZBab92pzcrOM",
+        "efimera_publica_b64url": "5cGhszs24MkG-y0Q6q-0QXJAW4eJwsmwZGcrs1J45iA",
+        "nonce_hex": "fb084b7955f02e2538b4f219",
+        "secreto_compartido_hex": "b2caf88d40a3126fe5f6581e09a6f4fef96a4f44a68283be931b7049fa3aff13",
+        "clave_aes_hex": "1d5662b72bb27880d33bc25a3198c42170eef4ed300574af9ef2d1d6b043c9f4",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004e5c1a1b33b36e0c906fb2d10eaafb44172405b8789c2c9b064672bb35278e620fb084b7955f02e2538b4f219",
+        "sobre_hex": "ba0a0000000040008000000000000004e5c1a1b33b36e0c906fb2d10eaafb44172405b8789c2c9b064672bb35278e620fb084b7955f02e2538b4f219527c790f861aee2bdd64c33bbe9e8a0d9802548fc24376dd4491f627173fda86760a87b488510436d8bd6f8cac8b5aaf966a4db6f3f088ae055ddfa9634e395d76d31bfe4a6276b5cc911e010b8952aa96b6c604f2a9316f72e77c88069b0b64dc4b9ef02cca965e252a1019faf031b21cb81640b4515fb35b4ba453bb025c9c2076b2984e5fcdc94e05507d02508f9bef01eff7829be898a71b5d9a69bc4f001eb76ce3bfcc527fcce910894c1bde7219cb597e7a52a09414da49e6ff0cb19b733b7c358aa77033f4f87c064bc0c0abd0daaaff78a2260950bf261211",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G00000040022T+JK%L7ZISW*0GV54UTKZM/JEVPBVIHHMP8VCRN57JA74T4XVGO9+%AN$5Q77CRUBJAVDF+.G-4UL:RTUOI4OGKHY9J2VA6PO91F3U8F5VB.27SRN-E07HMAH/N00IRQ4EQ L+KBV0J4$9X$UPCHNU0HCS.OCFB7:0FBO37I9E0FY%PVZ3SK1CKAH2JM1PLUUAB6UNEKXFQ$0 J1A%R84K T5J0JJV4Q12PWVWC6HS3Q 2 ZMJ4CGOB$YK*SN%VBU440QM%+9V0Q%%9+7A7D0/6IU9U6FU0NG9ITT5LM$BNGDJ:9X*3KYD5BOEJAW+P342/R9L5SXB35EB*KFNDKSS2IF9.AWHKMOPERVFZNHD8ER/UPUF.P93GO6IQZRLCBFH 4G9AQ 4H0",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "otro_club"
+      }
+    },
+    {
+      "nombre": "caja_distinta",
+      "descripcion": "La llave de la caja A1 firma un ticket que dice ser de la caja A2: una caja solo firma los suyos.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000020",
+          "cash_register_id": "a2000000-0000-4000-8000-0000000000a2",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000020a20000000000400080000000000000a201a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000020a20000000000400080000000000000a201a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "f9fef0ca70ecdaf4931ae951dcbf4675920b66dafd707cb3137b8866b444d2991f1edd2269c19ee158e9c89fae18b31f197fea27a06db70a061c2d49c2ee8301",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000020a20000000000400080000000000000a201a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003f9fef0ca70ecdaf4931ae951dcbf4675920b66dafd707cb3137b8866b444d2991f1edd2269c19ee158e9c89fae18b31f197fea27a06db70a061c2d49c2ee8301",
+        "efimera_privada_b64url": "TRdXnL-8A2YRc6drRNCFcrUPdXL1aM92aJwxdb2HZ2Y",
+        "efimera_publica_b64url": "bHl64qr5fFPngMy-o2Gmo3T8Bcc4CprR2IelROHfii0",
+        "nonce_hex": "9ffeb0dec8f67e72b8215b02",
+        "secreto_compartido_hex": "8e49f588ef3e1f087c6c9a9f0eea04cd2993f0041842b4130367087b8d29700b",
+        "clave_aes_hex": "8c82b54be9fb6637f8fe4e48301e504f5c70888e1605a0999a24bcb8e4cc2efb",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000046c797ae2aaf97c53e780ccbea361a6a374fc05c7380a9ad1d887a544e1df8a2d9ffeb0dec8f67e72b8215b02",
+        "sobre_hex": "ba0a00000000400080000000000000046c797ae2aaf97c53e780ccbea361a6a374fc05c7380a9ad1d887a544e1df8a2d9ffeb0dec8f67e72b8215b02ad819980a4dea958eace92279d7ad23aac5e4240a6e4452fa09529fcb0fff007d7642bbbfbbb198c82520e9aa8c317b07a1207ad558f963c72f9d8b3ffe0905d53bcf620b191c74f9ded8d7323e065009104085f52578387301c7b8520542544e59832eea10fca706af94c144a0e8aa8e6b9f395f8b33566023974d32f707ac42a046d6d01c204b9c69cde642c4dbca1922bf768e1bc44835da936737cc2f5914ff28f3470e8c1a70d0f699dcf17946e7ca8ca6cf9433879e33b9c7b7daad13d8be2aeaba308cf2bf98b86a98b00adbc294d11ad751f0111fe4bdd1f25",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G0000004004WD3OFTRLCWF:BTY*PKTK:2LNZE*W0 37XPJ GR8+K/OS3LH8AK8GMBIPF:FMCNXMB2.LBIJ-$KHILZUTKLI*+J/PQQZL+G8J4LQX8ODK%D5-GMMFUFARZN53$VFA3HLG3%13FLY:2KJFU/0X AU:I3OEZHRTFWCBIGQA85V7KM%8PJ/JV*H4O4QYC:EIS21JIABSGV36VRF-340W461TXJ6BGKTQPPND R9DG9 NHP7TWZU$JVZX6TC0RYE*:5INF1E5N$D0A0*Q0*4P75S1R54%NOLILCV8OSYT8$$BY*6XYF02V 4AU4IECEULODT1$FD58QIYI7YFPQP1NVC67VWS9ZJ+*FFKQZUHU3MLRKP8QSOV31HYPHG/L/95PA2D E360T6W..R$0",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "caja_distinta"
+      }
+    },
+    {
+      "nombre": "llave_cifrado_usada_como_firma",
+      "descripcion": "El id de firma interno es el de la llave X25519 de barra: no es una llave de firma.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "ba0a0000-0000-4000-8000-000000000004",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000021",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "ba0a0000000040008000000000000004111111111111411181111111111111115a1e0000000040008000000000000021a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61ba0a0000000040008000000000000004111111111111411181111111111111115a1e0000000040008000000000000021a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "f5d4f7d621cb4a148b96ffa3ffa313d43676431e79b354715ad0656385441b8d3f5b377f0298bb4b46e8035eb5badb8b3bcd40fe4179404cda87b13522b01905",
+        "texto_plano_hex": "ba0a0000000040008000000000000004111111111111411181111111111111115a1e0000000040008000000000000021a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003f5d4f7d621cb4a148b96ffa3ffa313d43676431e79b354715ad0656385441b8d3f5b377f0298bb4b46e8035eb5badb8b3bcd40fe4179404cda87b13522b01905",
+        "efimera_privada_b64url": "j6Bmfi2RFASmeZ5DZJkbC8WDuhnrlonlKz06fKcmZik",
+        "efimera_publica_b64url": "B30cKnSWO-LMgHlwhDRKAVRcZscGYirzrq9VY3Qe5TU",
+        "nonce_hex": "d91115601783e52d4a09bbdc",
+        "secreto_compartido_hex": "f281e30c8f64970616ca27802df0954c4e3e769248937f2d241c9d62108f0870",
+        "clave_aes_hex": "c9054afa2ea67cf169792894b8a3b582cee1e48e099806a0cd1e01b743a695d5",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004077d1c2a74963be2cc80797084344a01545c66c706622af3aeaf5563741ee535d91115601783e52d4a09bbdc",
+        "sobre_hex": "ba0a0000000040008000000000000004077d1c2a74963be2cc80797084344a01545c66c706622af3aeaf5563741ee535d91115601783e52d4a09bbdc91762bfa1b7b6fc1827134f42484fb8e0eb33f710e8d03dd6e8702f038cb37336e604d3f638b779260a8ca64c5047f178de3e72a4f25d3d6e5a4563196843ede7a0218d937c62fd085cf2c7ff795362ae10b1035ba309b3ae3eb25f386b99fabd8209d09e1ed35e4410af5af6671f958351f096ab1a085e2b961c65f840150e9136b4dce1313eb4c3e8ebb88ab4b1a58a1c5e32e1f91b2924412b06093bd2ac52dee0ccbd17fcb08850c780b14c3f69cf019be1c58524ef8e41b175812d70ad93a3ce68844f0a4470cf742931b82c16bd80886fa4437aace25502d71ef",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400R.0AP3BXEUP7H%P%FF4WG0G9-TAV:CE 0FJ5Y3MYZAQUE./S*JRRV2Y/2Y/S8G9WXNNHI8P5FL3Y5E3MGBV6XR43 VS%1-08Z$1:L0Z/DWG04871:6-.DKY9DQCA5F*9CHQP +O03G8.H3ATB0A5ZQI1TF+AC1JT.74JFG63D27026A-G6S5LDV6%6BKS9229ON3SJR S+Z4J1HF8KNERG%JCPSQ 60A8U2VZ.CMNV9W6P81MKMT-GRJNN3P/UGDAALK2S$9NI2QXT*+7%VNLTL*E3DKKIWSQ:3*PMBR8HDMLUIEI5D 5ZR1 LQ1UP+ G-7F5S2.7V+FUN1OK7BB:9U$S .28H2WG1DG7L6T8W8PYKYS1XI8ML3FKO:DR*2H3S8VQLCW4NX5E5",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_desconocida"
+      }
+    },
+    {
+      "nombre": "llave_firma_usada_como_cifrado",
+      "descripcion": "El id de llave de barra en claro es el de una llave Ed25519 de caja: no es una llave de cifrado.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000022",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000022a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000022a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "2f56f50ef3b9e283e4e2f8d355331f63c0acf9a74da4db737a1a813a7bfd14bc90882bbe2a9e9422d3a82f6da0a20d8ed6443eb529dd94a0e7f8605db8791701",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000022a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300032f56f50ef3b9e283e4e2f8d355331f63c0acf9a74da4db737a1a813a7bfd14bc90882bbe2a9e9422d3a82f6da0a20d8ed6443eb529dd94a0e7f8605db8791701",
+        "efimera_privada_b64url": "3U2QITLi1udRuA1HsOI6Lf1576_qv1s8UlwSYkGx03o",
+        "efimera_publica_b64url": "PxIJTuaihR0SdmSHlMmTl3PqB4TP1BpjOqLIhyR4JnE",
+        "nonce_hex": "794eec4b0a8f6de63c9d7e37",
+        "secreto_compartido_hex": "9f3caacf73f143826ee5ad6ab6f08953a9f4b858345cd79c2a095b76664dae30",
+        "clave_aes_hex": "a3601cca960eb9c6b174fcfe1872384467d55ac33be5ee3d2d6e7a2bc507bb26",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000043f12094ee6a2851d1276648794c9939773ea0784cfd41a633aa2c88724782671794eec4b0a8f6de63c9d7e37",
+        "sobre_hex": "ba0a00000000400080000000000000043f12094ee6a2851d1276648794c9939773ea0784cfd41a633aa2c88724782671794eec4b0a8f6de63c9d7e37478936eacd8e7f3ebd74a5331a4a20af20c197e0c1578b126e8b22d8827437525071e25c1584307ebd6c6ea0027f1d136272d7f948e9cde0ba50878a49fec5c4bfc8fff8aeed9179cfea80f2465d71231f077e2c4ec3ed6d35c6b84d92128ce45ebafda2cf88ec9875cb97e19573d165c7a9ae5e5f9c4ef0137702eade9d8e7db3cee9df129ef2d0b3b3a26a66fb41adc8eb31e3089a19e20bcc8a835377f44957358b31dad9e7399522f6fd69c15fd11ae4842e03411a5216f6f6b6517600cf426e60994e20241a8f36f44964a623c1bb595aba515886420a6e680ba5",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400 /7.7127TC$G1F2+VCJ ISTIJTEY.0ECQ5F3PI7ZFPLR4V%44FFB*T3F19+D$T71/F/19I.6H:P*3GZ.N *KPE3.54F6409J+JO7QH*/DAI46MGW:6S7AXRSIW2*56R.NF:D9E0IU32KCTDRZ9991Q-ON36H.F930P1BO8GW65MQHI CQPDGD+8SDEN-3Z.F3/9V0U-Z6LDN:KIN H+/B+2WSAQ/+T5+E19J9+IALQ%AP/1M-3C3:9XK2QG0J6SR0I+WMLPT-F2FVUDWM/NK%0DSD80IP D6.31BC35M1:MH$OAW*U51B%QH0URIATI%I4AVSGD45C:H3/VGNI0XE3S+2N8VJDAR40-H8O9CK*9HP4W4IW*UQWCIN4 UN6LBYCAZ/GFE1+6DU3"
+      },
+      "qr": "OT1.ROU00000044888G000000100 /7.7127TC$G1F2+VCJ ISTIJTEY.0ECQ5F3PI7ZFPLR4V%44FFB*T3F19+D$T71/F/19I.6H:P*3GZ.N *KPE3.54F6409J+JO7QH*/DAI46MGW:6S7AXRSIW2*56R.NF:D9E0IU32KCTDRZ9991Q-ON36H.F930P1BO8GW65MQHI CQPDGD+8SDEN-3Z.F3/9V0U-Z6LDN:KIN H+/B+2WSAQ/+T5+E19J9+IALQ%AP/1M-3C3:9XK2QG0J6SR0I+WMLPT-F2FVUDWM/NK%0DSD80IP D6.31BC35M1:MH$OAW*U51B%QH0URIATI%I4AVSGD45C:H3/VGNI0XE3S+2N8VJDAR40-H8O9CK*9HP4W4IW*UQWCIN4 UN6LBYCAZ/GFE1+6DU3",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_desconocida"
+      }
+    },
+    {
+      "nombre": "llave_firma_desconocida",
+      "descripcion": "El id de firma interno no esta en qr_keys.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "eeeeeeee-0000-4000-8000-00000000000e",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000023",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "eeeeeeee00004000800000000000000e111111111111411181111111111111115a1e0000000040008000000000000023a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61eeeeeeee00004000800000000000000e111111111111411181111111111111115a1e0000000040008000000000000023a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "d2ec3e7af7a5796a55fbf896ed437dbfb3a84ec8a9e58784b5903cc483892091faa14c0693df45de0f1e83e76487c50ae315636b078039f2641273bc15dffd06",
+        "texto_plano_hex": "eeeeeeee00004000800000000000000e111111111111411181111111111111115a1e0000000040008000000000000023a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003d2ec3e7af7a5796a55fbf896ed437dbfb3a84ec8a9e58784b5903cc483892091faa14c0693df45de0f1e83e76487c50ae315636b078039f2641273bc15dffd06",
+        "efimera_privada_b64url": "BrNfleJYP55QhYDjU9cTCPqoV_qW--yCN5XU6ie9K1g",
+        "efimera_publica_b64url": "4Ifd8Pq786L3CSx5obcHK8MZ_J4NWVmkM8Yuf2PCQnk",
+        "nonce_hex": "285272e803d7c31b817d5a17",
+        "secreto_compartido_hex": "1f176c2eff968c0164a7d0d8d6df5d9cd84895833d93aab7c9326aaa1853e31c",
+        "clave_aes_hex": "3b098e7d74d5edc0d8ac50990cd18630a64df7a3d0e6b3ebbc0061179cdbdec6",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004e087ddf0fabbf3a2f7092c79a1b7072bc319fc9e0d5959a433c62e7f63c24279285272e803d7c31b817d5a17",
+        "sobre_hex": "ba0a0000000040008000000000000004e087ddf0fabbf3a2f7092c79a1b7072bc319fc9e0d5959a433c62e7f63c24279285272e803d7c31b817d5a1773a3b7bebe9e6a83931c07a11961f79388da96167c67b673cc2e44e39171f418a310f36c781766bb0fe9d155a5c771faa7435cb7e4d5b04bb98e61bc5fdd78c23061c1232034bdbc3f86f0232a839932d6aeaa281166debcf1b144c0aefadad01c2934dc0f320de4282522584e7cff4dda34677e95a45e94b448ceca434ece95a07ca2f6d9c463f634698b1fcbe9f7b16dc486a40f01f47defd15323dc4240322b900f36ec627d916754f62726a8777cd3594c21d944e89de69a984cefe5018c78f40a7be7f43bd5aab9b5613ce4479af97e5ed67cdd3006ae4febd8bd",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400EHSQ2SHVV0 UGAV0S5:JKZ+0+TO5.V.U1/EBOO6N*5NRC7I8H45VNE%L0.TOTGGNHB%REDANI4O.KD+QII/0H93JDVODH$/IWWF.2NP P+V8IHIS%UTRK YU88FJ:CN02*KQ4/KIIEO6LKWB -S-CMRKN0GCG5C:BFA56XIO934H:NH185GU%G5NGJD6R0NL:8257S/OU5V8J5M TR9P3WU6K-11Y1H35HF4M-9HCWFQRY3DD-I2/BRZMI6Q+M8A5Q:CK3RK%NRUSC7S6KQH1ZP4EVK*D/0HG+1*+UDEU/MA1%R958$M5O-1Y*TF*F$2DF5V-*4X4FFWQ4S90LREIT*6TIBJXEU 804DFSE1PETHP7AQL%-MIV7F29FOVN:BFZF936S1MV T94",
+      "reproducible": true,
+      "esperado": {
+        "ok": false,
+        "motivo": "llave_desconocida"
+      }
+    },
+    {
+      "nombre": "version_desconocida",
+      "descripcion": "Prefijo OT2. (version que esta barra no conoce).",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000024",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000024a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000024a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "4158a4eccdac4d3d4134ea4aefb26798b59baf5443af15332662def1a073f8a6b34befb0d28a3ad045e1cdf542a2e659c9dcb317be9c9452b8bbdf6b855b9700",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000024a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300034158a4eccdac4d3d4134ea4aefb26798b59baf5443af15332662def1a073f8a6b34befb0d28a3ad045e1cdf542a2e659c9dcb317be9c9452b8bbdf6b855b9700",
+        "efimera_privada_b64url": "NlDxv6TtkcCgGadZKj1QLG1QgFdk2v4s1GWYJTw38Iw",
+        "efimera_publica_b64url": "74nrIanypSU_nfpWPMUnRQ8pzBYvd1HmEHW-6rHTmUA",
+        "nonce_hex": "948489c978620cbc226af692",
+        "secreto_compartido_hex": "8601dbdcf441000b7776fec9395ecd27f960f0b83f38e000070cd0bbe2e9a421",
+        "clave_aes_hex": "4435e4fe6eb62651563eb7bb15c4e70acdbb13a2580b4e2390bea2f1a9e8ccac",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004ef89eb21a9f2a5253f9dfa563cc527450f29cc162f7751e61075beeab1d39940948489c978620cbc226af692",
+        "sobre_hex": "ba0a0000000040008000000000000004ef89eb21a9f2a5253f9dfa563cc527450f29cc162f7751e61075beeab1d39940948489c978620cbc226af692d052b3773637d805eaae2814825460c9cdc19e6a3f870d3bd2637e772af377cffc2678cef3a2974a6f50cd48e74291461db186972d9c1f12eaeacea02b404d28cd41c1e3588dad1f462d005a2fe45ff5b3fb59884d478c4ccd1e4cc5a6c838d7024343fd72175bf737c8d918aa50763892248a83bda62db6c6d264abf1bc2d43d05045d8fd8de7e7d65b5808e816b5f40d266879c6f91ddc910dba9dbb63fdf442b661217c5e2736e88c2213935aa7b0c059b0a577cc70888340f61cbb50c1ea04b55d307d232a8930838a23758b762434b30eb4aec1b15eb46570fb99",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400VCUSWT LLM*K+186TVWU7I/4B-11 P106-FAS3246OSLM$GJ+YI%IH%9FKR1ZF4W7V5FQ/UMJ%6-DR3UT035JLGRACN0Q91KI18CU1*QQK:FFJ5Q6FK*VBCF0 UU5JB3E$.PRATKGI-X3U0HLY5Y-3IVTL5Q2L5.X9U.P0NOY8B**LA*8020K26+5C+XMFEBSY96XH+-PXV9 3LG87*C0ZQ82JE8SBF271KR+NLO.EHLI:MH+/N2Z536PVWC9PUMW53FQF$8J2WCETK4R 5BEFT50N T1F9D.6P*Y38FISQN1VNW4WNJ8PCCNWF3/4.HT%D4CSI/8LBEO-EMN6F8AEUQG45VRUN7NOZQ06ZB+ F:G5:56%KHV%E4.E T6T%174M1JMB MXCEI3"
+      },
+      "qr": "OT2.GNN00000044888G000000400VCUSWT LLM*K+186TVWU7I/4B-11 P106-FAS3246OSLM$GJ+YI%IH%9FKR1ZF4W7V5FQ/UMJ%6-DR3UT035JLGRACN0Q91KI18CU1*QQK:FFJ5Q6FK*VBCF0 UU5JB3E$.PRATKGI-X3U0HLY5Y-3IVTL5Q2L5.X9U.P0NOY8B**LA*8020K26+5C+XMFEBSY96XH+-PXV9 3LG87*C0ZQ82JE8SBF271KR+NLO.EHLI:MH+/N2Z536PVWC9PUMW53FQF$8J2WCETK4R 5BEFT50N T1F9D.6P*Y38FISQN1VNW4WNJ8PCCNWF3/4.HT%D4CSI/8LBEO-EMN6F8AEUQG45VRUN7NOZQ06ZB+ F:G5:56%KHV%E4.E T6T%174M1JMB MXCEI3",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "version"
+      }
+    },
+    {
+      "nombre": "prefijo_invalido",
+      "descripcion": "Prefijo en minusculas: no es un QR de Onticket.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000025",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000025a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000025a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "a73d0e1a9bfd12a6df8dbda1895b2a12bdfaea2f0919077ebeddfffef7b536d653a8141c8b0f5b1296578ceabcc3da9dad4d315b1adbb6702bc2db22440fd000",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000025a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003a73d0e1a9bfd12a6df8dbda1895b2a12bdfaea2f0919077ebeddfffef7b536d653a8141c8b0f5b1296578ceabcc3da9dad4d315b1adbb6702bc2db22440fd000",
+        "efimera_privada_b64url": "8JSNzbiyw6V_OHJLLVRi_RWCyr-2SjGlmLFbxE-8zFs",
+        "efimera_publica_b64url": "SJ0IVMvv63dsFRN_8oJJ2Vuzn1uznaXGFwHdVFjpXhw",
+        "nonce_hex": "1f22ef6fadb0811dc29ff8a9",
+        "secreto_compartido_hex": "8e4c3a41ed1e582aee17f883b96c8ac6703fea1c637b901a1920f3796ced114e",
+        "clave_aes_hex": "1ae125f50b8a92cafa0d5f3c812cd24033481653ff04060e2efff6ff277b1538",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004489d0854cbefeb776c15137ff28249d95bb39f5bb39da5c61701dd5458e95e1c1f22ef6fadb0811dc29ff8a9",
+        "sobre_hex": "ba0a0000000040008000000000000004489d0854cbefeb776c15137ff28249d95bb39f5bb39da5c61701dd5458e95e1c1f22ef6fadb0811dc29ff8a9fd0924ea366bb39b47e3c78d9f6bd33e43e06333df70e51032ba3d447523aece737c4ae504ce37187924ff5137238d1227e6b40b00fcfa8441a0a197701fc2973f3b34cbcaac7dd578194c73dea43fa036a82b1e118e24ebd19e29079ac00562cf4285a9a802d3d37b63310449ea8b51e70d1c69a8ee4a18117ccde2f619d2f785c4e3c848e85b5666552ea8554cfc15f3abae91da85d881683bba46f300118b95f283e782cb97351aca7b4c6af7c70aad537b255bedf4b6c3a9e5a9983620ae459e5178e1a6e400f0ed70c0ba862de2ffb94247aaa3d0f748fa6af88f",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400489H217ZPOYT*TD-K2RTU5F9UQBP6K VM3/K*+25:R ABH+B5.35CU4/LNEG8RORJVM:V0U4Q*6YVM/39AAP-6KXVQ6Q8FOC5BS5/SQI6OX7H EK4M:QE3L9FR0J/67EFLCWU/6O$H:15BYMR507UVFD8CJK%7E0ROW:7FU6:RP%+FA8F-T9Q6S/18.+6DK5*921U4MMQI85GPJSU039QH+GZAL2ZQ.QF%86MF9PRHJ9TSQ31GLNG9L92B1Q15V7UQ:+G$ZSY99ROB7.CJ+5BZA3*V9 U43M6SRUGR/7DVONIWU 921/IHUG3OG95JIH3JQFNNDE7P1-LPPF/RB6.U4XON1T-AJ-542 8LDAVNS3$SRKUJBE5QN1 5ZEW2H8XPLZIQ7A9OND83"
+      },
+      "qr": "ot1.GNN00000044888G000000400489H217ZPOYT*TD-K2RTU5F9UQBP6K VM3/K*+25:R ABH+B5.35CU4/LNEG8RORJVM:V0U4Q*6YVM/39AAP-6KXVQ6Q8FOC5BS5/SQI6OX7H EK4M:QE3L9FR0J/67EFLCWU/6O$H:15BYMR507UVFD8CJK%7E0ROW:7FU6:RP%+FA8F-T9Q6S/18.+6DK5*921U4MMQI85GPJSU039QH+GZAL2ZQ.QF%86MF9PRHJ9TSQ31GLNG9L92B1Q15V7UQ:+G$ZSY99ROB7.CJ+5BZA3*V9 U43M6SRUGR/7DVONIWU 921/IHUG3OG95JIH3JQFNNDE7P1-LPPF/RB6.U4XON1T-AJ-542 8LDAVNS3$SRKUJBE5QN1 5ZEW2H8XPLZIQ7A9OND83",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "formato"
+      }
+    },
+    {
+      "nombre": "qr_truncado_corto",
+      "descripcion": "Solo los primeros 60 caracteres: no alcanza ni para la cabecera y la etiqueta.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000026",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000026a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000026a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "b65276dd83cd2340c7c506d503d617d93fb371629f905124152790b52dc31115e9ed01f7d8f1c87ba163ad84af367f1f45e8ef201ad4e9a5b07a9fec391cae04",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000026a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003b65276dd83cd2340c7c506d503d617d93fb371629f905124152790b52dc31115e9ed01f7d8f1c87ba163ad84af367f1f45e8ef201ad4e9a5b07a9fec391cae04",
+        "efimera_privada_b64url": "2vUabqFVmvscZ6M9vVPxKhgeRsfr4ejUcwNkaX-dBM4",
+        "efimera_publica_b64url": "427kkOBSMlgjDzuctrly1anXkzKjjAGLlUZguJmgqTU",
+        "nonce_hex": "379b6b95f84f14a58e6bd234",
+        "secreto_compartido_hex": "0bbdfe4158e536d0f075c4b50e23a0ce72dc8fb3c17452fb317648071b294448",
+        "clave_aes_hex": "779b5cf26e0989419557538ba91df04e04ac74207b77a4d6d21cf4b04d998631",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004e36ee490e0523258230f3b9cb6b972d5a9d79332a38c018b954660b899a0a935379b6b95f84f14a58e6bd234",
+        "sobre_hex": "ba0a0000000040008000000000000004e36ee490e0523258230f3b9cb6b972d5a9d79332a38c018b954660b899a0a935379b6b95f84f14a58e6bd234cfe06f0876240e0459f795bc502a0e74ec116d88e2da936f1765bd8be2d1fcbb2c35b795c978893657f007a29fd1ae7231fc6123c66547a5db4643d9149acba32b38da63c0112d85d7825cee0bd30b29543edbb8e4ef9659a7455c43c0ab3a92671902882ea5ccd0587e3a3d63f35f4bdd9550df896f7d8628362385d9722705cc59f14a6a8b4ab46d7bfa63fcd15888e9848ae3c60ffeb473a94555bcb32b24c015c5b42922fab68cda41169da1e1d4b3eeef8edfd30e37a35a9f3772b6cc4799186310f4425f4d1de88ce50a2b7e54a024c181ff0d1650800d41f5a8",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400$XSC+S6GSIG6KJ45O7M4NCNE9LLHRIIUKZ809*IAAC/IJRHLF171RDRHVKR290I$PQQCQT1E4.EXY1 GB$-I26AA$1/$T5%DOUSXSI4/2D/NFUSY.VMQ5H9N6LPQFHC5BJ/089KI2MGE6RCCT3PQ29JWR:P89R2LXP*K5HRRTCO/X50BRUXBCM1MI1BTA/YRH.SE0JQ6L*TB3GO9I7N1DIE0G+57+PJ8BEG7RSC52CP0S3AA%GH4*FY353M41MR:-4N$PUMU5LD:J9$$DJTVB/VT8BKNT5PHX1P:8W:REJY8M%NJK5XCOW:O095CVVD HCA8X-JWOSRXM CUEDS*Z1DTKY5KQME5$P.FJPNCP*U72C6Z3O H%C1U/F1BK$KO/AW. 2L8GAF8X3"
+      },
+      "qr": "OT1.GNN00000044888G000000400$XSC+S6GSIG6KJ45O7M4NCNE9LLHRIIU",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "formato"
+      }
+    },
+    {
+      "nombre": "qr_truncado_dos_bytes",
+      "descripcion": "Al sobre le faltan los 2 ultimos bytes (etiqueta GCM incompleta) y se vuelve a codificar en Base45 valido: AES-GCM rechaza.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000027",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000027a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000027a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "918ca87df9155dc30a122336eea908b567cdcd30d6096f4505767081a3d25d0e673ccdf5a8059e7c390ef0d8fd4add880b9c266c46149af3d507e6555ceb0901",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000027a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003918ca87df9155dc30a122336eea908b567cdcd30d6096f4505767081a3d25d0e673ccdf5a8059e7c390ef0d8fd4add880b9c266c46149af3d507e6555ceb0901",
+        "efimera_privada_b64url": "Nnl_o_zev7FzlbLrD4KIfDzGDc3SjyPnTNcM2i68pws",
+        "efimera_publica_b64url": "buJ21hGeCbdSoIBGXe6LGSqsm4ZZvK8OhqSl9KgcJT4",
+        "nonce_hex": "6c4c157fec2065bdc6bc0618",
+        "secreto_compartido_hex": "96a0835340a4c2f1b9f873684b527165761e2324aea7d0d54eaca0d8354f3007",
+        "clave_aes_hex": "8241826256c7185ffbbb20668904006ba06c120c3c8adca1def7d54fedc203e9",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000046ee276d6119e09b752a080465dee8b192aac9b8659bcaf0e86a4a5f4a81c253e6c4c157fec2065bdc6bc0618",
+        "sobre_hex": "ba0a00000000400080000000000000046ee276d6119e09b752a080465dee8b192aac9b8659bcaf0e86a4a5f4a81c253e6c4c157fec2065bdc6bc06183146cae8eb24900ec76bb96c3b62260fbce9bb2b3b5af5c3d765c297bf28b0398b2e9f403e003f1a1899d3c393cb243a9da36e0153aa1d73350fe3ea71c58f83cacbc02ce81fc5d0fe38850f5f026ea59e81b80e959afbed426a41c15ecd1d146c5e46d3509926c4ea5fe96fb035e89b717c277ae6a702ff27ea6fc532ddcb8d54d85afd2811b7b691c2956b38687619f024db642c9344505bbd6f5a75ec6c3d26df43e52ab2490e5d559d2233f7d4725737f8261bc1277a7079e01f6fe6f1eafbc22847267f715c42eedd01f68ca58d27e79b824b383737382963b84a",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400 0E21FAA2CA12KAX9GG*BEQHYH5YTJMFB*5M/0H4:KGBL*V44VDDW2D%TZ%CQ5PUY0EA6ETPVWTN9IL9P%JN$M7N 4V*NZTNTM753VGAR0ROL7ONCMZQH/5KW$7:/7.43VYQZUI4Q4Z-J +D/PAOW3%V6Q SAHEJ6IUSPBDONFTF0PA6W/ GM0CK:DW1K3CN3-I8%V$H83E8E:BJU3MVD-.8N8AO+4EST:MTJCMCITRFEQ:477T2H0325%5EGJ6:WPUWASMB.255AN9JI1+I+57%-E6GU4XRQS5SS8+QBL3E%+EYUD6-4BQ8+H5RA9/ZB-%JSP6Q%Q71BVGV+M3Q:4%9E0FSQ6EAQUA$V6450*4+EEYK8C.RQ7V -K025UTJ-M95:6M47DRCT1"
+      },
+      "qr": "OT1.GNN00000044888G000000400 0E21FAA2CA12KAX9GG*BEQHYH5YTJMFB*5M/0H4:KGBL*V44VDDW2D%TZ%CQ5PUY0EA6ETPVWTN9IL9P%JN$M7N 4V*NZTNTM753VGAR0ROL7ONCMZQH/5KW$7:/7.43VYQZUI4Q4Z-J +D/PAOW3%V6Q SAHEJ6IUSPBDONFTF0PA6W/ GM0CK:DW1K3CN3-I8%V$H83E8E:BJU3MVD-.8N8AO+4EST:MTJCMCITRFEQ:477T2H0325%5EGJ6:WPUWASMB.255AN9JI1+I+57%-E6GU4XRQS5SS8+QBL3E%+EYUD6-4BQ8+H5RA9/ZB-%JSP6Q%Q71BVGV+M3Q:4%9E0FSQ6EAQUA$V6450*4+EEYK8C.RQ7V -K025UTJ-M95:6M4792",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "descifrado_fallido"
+      }
+    },
+    {
+      "nombre": "qr_truncado_base45_invalido",
+      "descripcion": "Le sobra un caracter a un grupo de Base45 (largo % 3 == 1).",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000028",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000028a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000028a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "d55564112d296b17ec75d4b97adc6565bffb0e9512890ba010f779d7612e5c515ceacae1d34b1a5e55e95399aa3cfe1bbcbad0af5bf62e681d66c8810f1e390a",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000028a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003d55564112d296b17ec75d4b97adc6565bffb0e9512890ba010f779d7612e5c515ceacae1d34b1a5e55e95399aa3cfe1bbcbad0af5bf62e681d66c8810f1e390a",
+        "efimera_privada_b64url": "DUsIGNE3BmuNqXC88BfbP3kLgtctZH4LWsaBDhMcGH8",
+        "efimera_publica_b64url": "KKF9VJ0E-hgQDNYiHugFcA2QVSRzob_CfVTsOkn3YzY",
+        "nonce_hex": "3e6c18311a4f5ac7e185712b",
+        "secreto_compartido_hex": "a1fecd27d9aacdbe9ac206775ac5d3081b4964aa8798b3ea4dd5a38d149f3b23",
+        "clave_aes_hex": "b59987851330ae70a05a5c234d4a3d305c82b892b7a5ed6ad61d9a168b3a62de",
+        "cabecera_aad_hex": "ba0a000000004000800000000000000428a17d549d04fa18100cd6221ee805700d90552473a1bfc27d54ec3a49f763363e6c18311a4f5ac7e185712b",
+        "sobre_hex": "ba0a000000004000800000000000000428a17d549d04fa18100cd6221ee805700d90552473a1bfc27d54ec3a49f763363e6c18311a4f5ac7e185712b2e75f20f39b16aef6df6cdf2bb0b95f5f5fb2c076bf7a150e7de2aa420a04157768c49a204fb30fa1d53de6c2c6c4929ef9a1a7f442c610704c575472fd3af87ff3375d086e4a06ef44892f7850f7f051b517d825c026fe206c6d7f7cbdab04ba1aa4aedfc046c65ae85e3e5ab06c07b813a19250a76a2d823eaf3925e9f0bafcb84105e170cabe4b624cb5d6ea7edd026dd3ae69f523d0a93c966bdf9560c6cd634678b631faa5edd54b456bc1ea598ccc4dd23553ac4ef5c79742443190930fd440bb14c1a8b0c38ae97718f70ec7662ffaacbccb1adbe3159589c1d",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G000000400665:$FB%JYRVD1283R$+3.U07W1GYA RE+AO:$F*%TZF9IOC5+7S23UE3JLB/MS DED*52RU9D7FNDP+DR1Q3TN4/IG4VLP59TDVHK3ETQH5R54WB8I:E+D9FS0S86$V3F5SWR59B93DUXF3$R8:BC6R08$E326P8M BWA+EH2HUCKV*U3QI/ GR2GIK30*FJSBM6EO%0RDRVYP-CMVJKBL9V%VTVD$2ML S.RL0FO7FG283NE1IQKEO4TZUD/BLL1ZWP5325-2*WL81N-VPM:D+2U4-43K7G6KBW7XUIL:CKNVUP1Q3R24D+NC9OL5:R-ZM8ZN2.K+*P1/R%YAF+O3VBWUEWL8C71 0WNL1.R91QHK77O6J06I9+T8NCSQLL*PI/LXA649BT0"
+      },
+      "qr": "OT1.GNN00000044888G000000400665:$FB%JYRVD1283R$+3.U07W1GYA RE+AO:$F*%TZF9IOC5+7S23UE3JLB/MS DED*52RU9D7FNDP+DR1Q3TN4/IG4VLP59TDVHK3ETQH5R54WB8I:E+D9FS0S86$V3F5SWR59B93DUXF3$R8:BC6R08$E326P8M BWA+EH2HUCKV*U3QI/ GR2GIK30*FJSBM6EO%0RDRVYP-CMVJKBL9V%VTVD$2ML S.RL0FO7FG283NE1IQKEO4TZUD/BLL1ZWP5325-2*WL81N-VPM:D+2U4-43K7G6KBW7XUIL:CKNVUP1Q3R24D+NC9OL5:R-ZM8ZN2.K+*P1/R%YAF+O3VBWUEWL8C71 0WNL1.R91QHK77O6J06I9+T8NCSQLL*PI/LXA649BT",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "formato"
+      }
+    },
+    {
+      "nombre": "caracter_fuera_de_base45",
+      "descripcion": "Un caracter en minuscula dentro del cuerpo: no es Base45.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000029",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000029a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000029a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "2f53bc9fac78473c8d84eb0019bab2d57cb271ca47b8b9896498d8e0208ab265632deadde5e5b6a357b4a3d1a3e90d4f33f0d84ba69dd57ef350f5745b01d70b",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000029a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300032f53bc9fac78473c8d84eb0019bab2d57cb271ca47b8b9896498d8e0208ab265632deadde5e5b6a357b4a3d1a3e90d4f33f0d84ba69dd57ef350f5745b01d70b",
+        "efimera_privada_b64url": "ZDAIFndC8CGQ4SukVbjqhXUJ5NomS5NySiOo3BV1hQo",
+        "efimera_publica_b64url": "Tu5LonNQKqHTZ1bZaXJMvHbOlX2bVZoSoVLvdTR_gWE",
+        "nonce_hex": "be0783bd38b12dfdadd33a63",
+        "secreto_compartido_hex": "ae86c55969eb0a105c4512a1e1e45da506b55fb6871ceb59991dcd41e3a18248",
+        "clave_aes_hex": "62fb1408f17b13a41d53995bf6d0ad2e58a13175081401defd22237aba4e3c87",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000044eee4ba273502aa1d36756d969724cbc76ce957d9b559a12a152ef75347f8161be0783bd38b12dfdadd33a63",
+        "sobre_hex": "ba0a00000000400080000000000000044eee4ba273502aa1d36756d969724cbc76ce957d9b559a12a152ef75347f8161be0783bd38b12dfdadd33a63d677a64bf32a562f7919ca747ad4e59b283db2c934861cadd469410af6ebdcad09c59ffcf9c2dd83cf9416b8f96187170c45b3803776801a21cf73da5637cc98163d79b2ea78391a57eaeb64e4c24c94038d09cdc0e33070bd1ada36babac98a8d342558abc780c62b7617faf49944f8465fd50ce3625a7b729e46070a8099fbc73cb9fb887a9b7c3079f2986bf135a28445e2f9e282dfdb1cfc84c2a05fe2f4a8ddd151b733c42cbca520181d1d49844f6849964e9fdfcb7626715a44f57bb339feaf8af9d3b2279d07fe8f7a179bfb1760461ae1dff346e5b3a721c3",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13,
+        "qr_antes_de_alterar": "OT1.GNN00000044888G0000004001:9CP90QENH5TWQ3:A*EDOV9*0FJ+IUSJMLJXHKBCUTS61GG21OKTGN77S 5*/L7H735R11LFXUD+A-DFXQPYNF91T-354RM S66S3H%Q0A8V9VI+RQA16AK%PV70S+AQB*2VNVN3H O17VMN07Y8GFC43TEL+A-%PN 2EHF*ST%9765B5YTH-STU99K0YA1EHOP56Z+NHQRCRNOLPD%HKW4AWLQCGBM5I13M-UGW8F+80.QPXSXJB2MEH%8XE1:KJJ8P1NNIBHOTJY564UU3TD5Z6LWGAVSQSSMDS+T3BZGFCK5VSTFLZKQ97N0 O8%NQ24SU3AD9X1ASD9C.96DS6.E%EEDW8WSF-E7S8MAQVMNME%J78WPJFGWJ:.2 %8/OS/XUX1TZ5LF4"
+      },
+      "qr": "OT1.GNN000a0044888G0000004001:9CP90QENH5TWQ3:A*EDOV9*0FJ+IUSJMLJXHKBCUTS61GG21OKTGN77S 5*/L7H735R11LFXUD+A-DFXQPYNF91T-354RM S66S3H%Q0A8V9VI+RQA16AK%PV70S+AQB*2VNVN3H O17VMN07Y8GFC43TEL+A-%PN 2EHF*ST%9765B5YTH-STU99K0YA1EHOP56Z+NHQRCRNOLPD%HKW4AWLQCGBM5I13M-UGW8F+80.QPXSXJB2MEH%8XE1:KJJ8P1NNIBHOTJY564UU3TD5Z6LWGAVSQSSMDS+T3BZGFCK5VSTFLZKQ97N0 O8%NQ24SU3AD9X1ASD9C.96DS6.E%EEDW8WSF-E7S8MAQVMNME%J78WPJFGWJ:.2 %8/OS/XUX1TZ5LF4",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "formato"
+      }
+    },
+    {
+      "nombre": "texto_plano_mal_formado",
+      "descripcion": "Descifra y la firma cubre un byte de mas al final del cuerpo: el cuerpo no se consume exacto.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000030",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000030a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000300",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000030a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000300",
+        "firma_hex": "95e7699bf9a2fdeb6b1fb0711da683ae74a060f5e61dcc88af3b28fecc682e791dc5cc0625c54437d27dd573cc28a78f26bc8d6174e4e6118482f529ec723702",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000030a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d00000000004000800000000000000300030095e7699bf9a2fdeb6b1fb0711da683ae74a060f5e61dcc88af3b28fecc682e791dc5cc0625c54437d27dd573cc28a78f26bc8d6174e4e6118482f529ec723702",
+        "efimera_privada_b64url": "CeMDn6dkwe-63-LYVPhP0FvicwnXW3C9vgfUsFMuCoE",
+        "efimera_publica_b64url": "b4qrRvlv7sMXHImMv1n7DiQlXPA_rUMvoVp32dxR9yA",
+        "nonce_hex": "af6301a34883fbb9f63883c6",
+        "secreto_compartido_hex": "abfd698f11b4eff2bfa39d78dd1539728a316f8698f363a6f45773d30fcf573b",
+        "clave_aes_hex": "8219a44ba3625820e035a311cacf48b7a9616b721b52d9c726987d1807085141",
+        "cabecera_aad_hex": "ba0a00000000400080000000000000046f8aab46f96feec3171c898cbf59fb0e24255cf03fad432fa15a77d9dc51f720af6301a34883fbb9f63883c6",
+        "sobre_hex": "ba0a00000000400080000000000000046f8aab46f96feec3171c898cbf59fb0e24255cf03fad432fa15a77d9dc51f720af6301a34883fbb9f63883c6eaf714a3af6dc603255a74fcb0a04f5f3a4bb9d9c1349ca9b245d7b7dd21465470823f1f9cf811861c8df66652764fd54cf452799001e3d29217fb842a5b7cd68c92c290185f1f8a4480fbedd4a3071fc55d403633a683aa9b488407fa8c1250a6f46de9c55d377d2e4983ee2ab8fec3853a24fefb86440fde8fbde1a2eb68eaa91b161bf71d8f911abd710b57305f44b6679f4f7331d16481b42d683e52784a574cf5debdd126ac0214cfe108cbc1183b339df36f735504c6f8df23e4a7caaabad029acab71736f9d84325bff0fe608701c9ee19441f289f2269358dc3a",
+        "largo_sobre_bytes": 282,
+        "largo_qr_caracteres": 427,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G000000400O4EGTL0OVD8UL-2MHHP8OAXVSP4WXBB289M8-HK 6FG%R*AVY7ME90N791$VW5VTTGVVTIR2:7ML1PMW4NZE EMO1ASG7CMN5JOA J7OM8CR:.R4+82AE4:7:$JV92JR3X6V5JA74AZW98JAA9I2 S4LI%ZV/F58ZFVYH%QOT33J:3VT88%VU*QN+0Z.OD58$N61TGHSJ4VGFUV8E2Z4LC+DZ.OU07E%5OUG1I5E9W-$GKU4+ZV8R856S90O$QK%BD1HLYZ2 AVX6I5H34DE01B/1CU2ND6KEPE9LQ*HGEX5O*7E9FS1BW3V%:N0+4$B0RCQ151MIOZL7P/J14ETXA-6PI9SZ+S.RPYRN3C5EULVQE4-JLG60BWS3TZ7E%3KIXIYTUPRUASI%$R",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "formato"
+      }
+    },
+    {
+      "nombre": "producto_repetido",
+      "descripcion": "El mismo producto en dos lineas: la caja debe agruparlas (su codificador se niega a armarlo).",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000031",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000031a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233029d00000000004000800000000000000100019d0000000000400080000000000000010002",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000031a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233029d00000000004000800000000000000100019d0000000000400080000000000000010002",
+        "firma_hex": "e039773f3635adc9fb3e38356c1cf2e31754647dd7dc8ac00d791c03453a0a0d02d289585be9645f7fa0090bb82bd2403d7dbe94e84f8625265e827e645f810e",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000031a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233029d00000000004000800000000000000100019d0000000000400080000000000000010002e039773f3635adc9fb3e38356c1cf2e31754647dd7dc8ac00d791c03453a0a0d02d289585be9645f7fa0090bb82bd2403d7dbe94e84f8625265e827e645f810e",
+        "efimera_privada_b64url": "Po19-vFjMG2YpvG5gY1z7JwuobimhUAtK_DFL9zvxGg",
+        "efimera_publica_b64url": "6wImFLh6Q_fDErty6se40rrFP0mHUEjQ0QQZc4AW9g4",
+        "nonce_hex": "797763d9cd6f0478084c9883",
+        "secreto_compartido_hex": "3a58c746921a480227ad7c404a86be6a6e8fe140f6511a32d1c02e43f2cfe358",
+        "clave_aes_hex": "68a08d8961bb63e447f0c2e918c4d5cf6c2af4d6dbb14f598412815eac070e72",
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004eb022614b87a43f7c312bb72eac7b8d2bac53f49875048d0d10419738016f60e797763d9cd6f0478084c9883",
+        "sobre_hex": "ba0a0000000040008000000000000004eb022614b87a43f7c312bb72eac7b8d2bac53f49875048d0d10419738016f60e797763d9cd6f0478084c9883a29c9511c321ed2b8851d3767df2abf879f084ebb03e3270785908c00988a6615c82dbf0f9fde91fbea7694661c07db1c796e4a72eeed7fc392bae525529ae3ff5ca48e91c79319dd9a60c5e4f59cad551ba69f991386376f6c0260158d80e737e0e736d5a75ef0bf6274e04e1ed64434966717979d03bc46e82c74fe17e59de6814128ef32a39d2d29c3f051fbaa8814acb4c840f39ce43a73ede4f5aced03fb5c51f024669b713e0f337e95ed9189fdb8d17343734c19c87e1a7af0bc98aec9afb4469bf28864a9b5164",
+        "largo_sobre_bytes": 263,
+        "largo_qr_caracteres": 399,
+        "version_qr_m": 12
+      },
+      "qr": "OT1.GNN00000044888G000000400.VTS 4LENTQ8XTOGVNSUTJGNNRN108Z4HA993JQZ93U8GZ4V0GF1SCV/PJP0921SCJ3PK1%I3UOA:TMAH:WQM-FEXLVIF7 GSCM.G6T9FZ41A91N1LCVB9 R7RV9LTR4O+DD4GC2+FJAPZ+S:-5WDRAA7V1MLYAC1MC3VZ99:Q3BC68NRGP1I1A+SP.EA*HD6GI$PCX8V9 4JAB9$15.FTQERJB+9UF5V$%9CPSHUCPC9OFE:HF0P7U/D%8P MSBGB47DPF2FXU.D76SQN/7M04RDLMK9DU9R-1I3QJ6LV4SQLBVEQ3:MI-3P+8M6NWJS337Q:B3530YR0.22:6JLO08H.8L2M1EPHUQJ8T8L7O//GQSJA2",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "formato"
+      }
+    },
+    {
+      "nombre": "efimera_de_orden_bajo",
+      "descripcion": "Llave efimera = 32 bytes en cero (punto de orden bajo): X25519 da cero y se rechaza.",
+      "ahora": "2026-11-16T04:30:00.000Z",
+      "entrada": {
+        "contenido": {
+          "signing_key_id": "f1a10000-0000-4000-8000-000000000001",
+          "club_id": "11111111-1111-4111-8111-111111111111",
+          "sale_id": "5a1e0000-0000-4000-8000-000000000032",
+          "cash_register_id": "a1000000-0000-4000-8000-0000000000a1",
+          "ticket_number": "C2-000123",
+          "total_centavos": 1850000,
+          "created_at": "2026-11-16T03:12:45.123Z",
+          "items": [
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000001",
+              "quantity": 2
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000002",
+              "quantity": 1
+            },
+            {
+              "product_id": "9d000000-0000-4000-8000-000000000003",
+              "quantity": 3
+            }
+          ]
+        },
+        "llave_firma": "firma_caja_a1",
+        "llave_barra": "barra_club_a"
+      },
+      "intermedios": {
+        "cuerpo_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000032a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "mensaje_firmado_hex": "6f6e7469636b65742d71722d76312f6669726d61f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000032a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d0000000000400080000000000000030003",
+        "firma_hex": "37a4b1330e33200e1ed5a549541e5c526e55c5e1de50f13cb409952570e7a3cae3189a518fe29289a2daca0a0f3ef70905ef3d19864a63c9e0d41b5cce0a6e03",
+        "texto_plano_hex": "f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000032a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000337a4b1330e33200e1ed5a549541e5c526e55c5e1de50f13cb409952570e7a3cae3189a518fe29289a2daca0a0f3ef70905ef3d19864a63c9e0d41b5cce0a6e03",
+        "efimera_privada_b64url": "Vr3napPVImFlExv6b61va3WXqvIQM28etmFfMrXxCnk",
+        "efimera_publica_b64url": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "nonce_hex": "62cbebc358a23ee7186be898",
+        "secreto_compartido_hex": null,
+        "clave_aes_hex": null,
+        "cabecera_aad_hex": "ba0a0000000040008000000000000004000000000000000000000000000000000000000000000000000000000000000062cbebc358a23ee7186be898",
+        "sobre_hex": "ba0a0000000040008000000000000004000000000000000000000000000000000000000000000000000000000000000062cbebc358a23ee7186be898f1a10000000040008000000000000001111111111111411181111111111111115a1e0000000040008000000000000032a10000000000400080000000000000a101a1e257c4430000001c3a900943322d303030313233039d00000000004000800000000000000100029d00000000004000800000000000000200019d000000000040008000000000000003000337a4b1330e33200e1ed5a549541e5c526e55c5e1de50f13cb409952570e7a3cae3189a518fe29289a2daca0a0f3ef70905ef3d19864a63c9e0d41b5cce0a6e037c905108b7e9ac9b33e1a60ff23bd7d8",
+        "largo_sobre_bytes": 281,
+        "largo_qr_caracteres": 426,
+        "version_qr_m": 13
+      },
+      "qr": "OT1.GNN00000044888G0000004000000000000000000000000000000000000000000000000001MCA TA9B%.7-339ITROU00000044888G0000001004724724727A8BEG472472472UHB00000044888G000000510-FK00000044888G000000Q30C90SRSN O000S007I7V71KF6646746QF6PK0000000J10%20000000000V50*E0000000J10%20000000000HB0890000000J10%200000000003H0DI0- KKK6%K6EZ1I0R7C9W$3.IA.$A.OSLAAFU7N91:W4YCT9TP/43:DA.SS:HHUTRAC19/7E610BU9A38I9KNPT Q/WBFE1$J00BIQ41FOT-RJVNSW02JP7 4",
+      "reproducible": false,
+      "esperado": {
+        "ok": false,
+        "motivo": "descifrado_fallido"
+      }
+    }
+  ]
+}

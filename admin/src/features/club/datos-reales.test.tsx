@@ -50,7 +50,7 @@ describe("con datos como los manda Supabase (numeric = numero)", () => {
     })
     render(<ImpuestosPage client={client} clubId={CLUB} />)
     expect(await screen.findByText("3,5 %")).toBeInTheDocument()
-    expect(screen.getByText("$50,00 por unidad")).toBeInTheDocument()
+    expect(screen.getByText("$50,00 por venta")).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: "Editar Comision PIX" }))
     expect(screen.getByLabelText("Porcentaje (%)")).toHaveValue("3.5")
   })

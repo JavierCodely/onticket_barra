@@ -9,6 +9,32 @@ Deno.test("acepta un cajero valido y normaliza el usuario", () => {
   assertEquals(r.pedido, { club_id: CLUB, full_name: "Juan", role: "cashier", username: "juan.p", pin: "482913" })
 })
 
+Deno.test("acepta un cajaRRPP (cashier_rrpp) con usuario + PIN, igual que un cajero", () => {
+  const r = validarPedido({ club_id: CLUB, full_name: " Lola ", role: "cashier_rrpp", username: " RRPP.Lola ", pin: "482913" })
+  assert(r.ok)
+  assertEquals(r.pedido, { club_id: CLUB, full_name: "Lola", role: "cashier_rrpp", username: "rrpp.lola", pin: "482913" })
+})
+
+Deno.test("cashier_rrpp: mismas reglas del PIN y del usuario que un cajero", () => {
+  for (const pin of ["12345", "123456789", "111111", "123456", "987654", ""]) {
+    const r = validarPedido({ club_id: CLUB, full_name: "X", role: "cashier_rrpp", username: "rrpp1", pin })
+    assert(!r.ok && r.errores.pin, `PIN ${pin} debia rechazarse`)
+  }
+  const sinUsuario = validarPedido({ club_id: CLUB, full_name: "X", role: "cashier_rrpp", pin: "482913" })
+  assert(!sinUsuario.ok && sinUsuario.errores.username)
+  // Con email y contrasena (datos de encargado) no alcanza: pide usuario + PIN.
+  const comoEncargado = validarPedido({
+    club_id: CLUB, full_name: "X", role: "cashier_rrpp", email: "x@club.com", password: "una-clave-larga",
+  })
+  assert(!comoEncargado.ok && comoEncargado.errores.username && comoEncargado.errores.pin)
+})
+
+Deno.test("el mensaje de rol invalido lista los cinco roles", () => {
+  const r = validarPedido({ club_id: CLUB, full_name: "X", role: "rrpp", username: "xxx", pin: "482913" })
+  assert(!r.ok)
+  assertEquals(r.errores.role, "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online o club_admin.")
+})
+
 Deno.test("acepta un encargado (club_admin) con email y contrasena", () => {
   const r = validarPedido({
     club_id: CLUB, full_name: "Encargada", role: "club_admin", email: " Ana@Club.COM ", password: "una-clave-larga",
@@ -18,7 +44,7 @@ Deno.test("acepta un encargado (club_admin) con email y contrasena", () => {
 })
 
 Deno.test("rechaza roles desconocidos (no se puede crear un administrador de plataforma)", () => {
-  for (const role of ["platform_admin", "admin", "", undefined]) {
+  for (const role of ["platform_admin", "admin", "", undefined, "CASHIER_RRPP", "cashier_rrpp ", "rrpp"]) {
     const r = validarPedido({ club_id: CLUB, full_name: "X", role, username: "xxx", pin: "482913" })
     assert(!r.ok && r.errores.role, `rol ${role} debia rechazarse`)
   }

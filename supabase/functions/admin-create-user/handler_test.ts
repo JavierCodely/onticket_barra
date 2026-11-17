@@ -157,6 +157,21 @@ Deno.test("crea un encargado: usuario de Auth y fila con su auth_user_id", async
   assert(!(await res.text()).includes("clave-larga-1"))
 })
 
+Deno.test("crea una Caja online: email y contrasena de Auth, sin usuario ni PIN", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(
+    pedido({ club_id: CLUB, full_name: "Olga", role: "cashier_online", email: "Olga@Club.com", password: "clave-larga-1", pin: "482913" }),
+  )
+  assertEquals(res.status, 201)
+  assertEquals(reg.authCreados, ["olga@club.com"])
+  assertEquals(reg.filas[0].role, "cashier_online")
+  assertEquals(reg.filas[0].auth_user_id, "auth-nuevo")
+  assertEquals([reg.filas[0].pin_hash, reg.filas[0].username], [undefined, undefined])
+  const cuerpo = await res.json()
+  assertEquals([cuerpo.username, cuerpo.email], [null, "olga@club.com"])
+  assert(!JSON.stringify(reg.auditorias).includes("clave-larga-1"))
+})
+
 Deno.test("si falla la fila del encargado, borra el usuario de Auth (sin huerfanos)", async () => {
   const { handler, reg } = armar({
     insertarUsuario: () =>
@@ -203,4 +218,43 @@ Deno.test("OPTIONS responde CORS y GET no esta permitido", async () => {
   assertEquals(opciones.status, 204)
   assert(opciones.headers.get("Access-Control-Allow-Headers")?.includes("authorization"))
   assertEquals((await handler(pedido(null, "token-ana", "GET"))).status, 405)
+})
+
+Deno.test("crea un cajaRRPP (cashier_rrpp): usuario + hash del PIN, sin Auth, y audita", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: CLUB, full_name: "Lola", role: "cashier_rrpp", username: "lola", pin: PIN }))
+  assertEquals(res.status, 201)
+  const cuerpo = await res.json()
+  assertEquals(cuerpo, { id: "user-nuevo", full_name: "Lola", role: "cashier_rrpp", username: "lola", email: null, active: true })
+  assert(!JSON.stringify(cuerpo).includes(PIN), "la respuesta no devuelve el PIN")
+
+  assertEquals(reg.authCreados, [], "un rol del posnet no crea usuario de Supabase Auth")
+  assertEquals(reg.filas.length, 1)
+  const fila = reg.filas[0]
+  assertEquals(fila.role, "cashier_rrpp")
+  assertEquals(fila.club_id, CLUB)
+  assertEquals(fila.username, "lola")
+  assert(fila.pin_hash && (await bcrypt.compare(PIN, fila.pin_hash)), "el hash corresponde al PIN")
+
+  assertEquals(reg.auditorias.length, 1)
+  assertEquals(reg.auditorias[0].action, "user.created")
+  assertEquals(reg.auditorias[0].details, { full_name: "Lola", role: "cashier_rrpp", username: "lola" })
+  assert(!JSON.stringify(reg.auditorias).includes(PIN), "la auditoria no guarda el PIN")
+  assert(!JSON.stringify(reg.auditorias).includes(fila.pin_hash!), "la auditoria no guarda el hash")
+})
+
+Deno.test("cashier_rrpp con PIN trivial: 400 sin llegar a la base", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: CLUB, full_name: "Lola", role: "cashier_rrpp", username: "lola", pin: "123456" }))
+  assertEquals(res.status, 400)
+  assert(!(await res.text()).includes("123456"), "la respuesta no repite el PIN")
+  assertEquals(reg.filas, [])
+  assertEquals(reg.auditorias, [])
+})
+
+Deno.test("cashier_rrpp en un club que no gestiona: 403", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: OTRO_CLUB, full_name: "Lola", role: "cashier_rrpp", username: "lola", pin: PIN }))
+  assertEquals(res.status, 403)
+  assertEquals(reg.filas, [])
 })

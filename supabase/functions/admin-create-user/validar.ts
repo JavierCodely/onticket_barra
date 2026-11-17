@@ -1,7 +1,9 @@
 // Validacion del pedido de alta de personal. Mismas reglas que los CHECK
 // de public.users (archivo 01); la base vuelve a validar al insertar.
 
-export type RolPosnet = "cashier" | "bartender"
+// Roles del posnet: entran con usuario + PIN (CLAUDE.md, seccion 3).
+export type RolPosnet = "cashier" | "cashier_rrpp" | "bartender"
+const ROLES_POSNET: readonly string[] = ["cashier", "cashier_rrpp", "bartender"]
 
 export type PedidoPosnet = {
   club_id: string
@@ -11,10 +13,14 @@ export type PedidoPosnet = {
   pin: string
 }
 
+// Encargado (panel) y Caja online (cobra con QR de Mercado Pago, archivo
+// 29): entran con email y contrasena de Supabase Auth.
+export type RolConEmail = "club_admin" | "cashier_online"
+
 export type PedidoClubAdmin = {
   club_id: string
   full_name: string
-  role: "club_admin"
+  role: RolConEmail
   email: string
   password: string
 }
@@ -60,7 +66,7 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
   if (!full_name) errores.full_name = "Ingresa el nombre."
   if (full_name.length > 120) errores.full_name = "El nombre es demasiado largo."
 
-  if (role === "cashier" || role === "bartender") {
+  if (ROLES_POSNET.includes(role)) {
     const username = texto(c.username).trim().toLowerCase()
     const pin = texto(c.pin)
     if (!REGEX_USERNAME.test(username)) {
@@ -72,10 +78,10 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
       errores.pin = "El PIN es demasiado facil de adivinar."
     }
     if (Object.keys(errores).length > 0) return { ok: false, errores }
-    return { ok: true, pedido: { club_id, full_name, role, username, pin } }
+    return { ok: true, pedido: { club_id, full_name, role: role as RolPosnet, username, pin } }
   }
 
-  if (role === "club_admin") {
+  if (role === "club_admin" || role === "cashier_online") {
     const email = texto(c.email).trim().toLowerCase()
     const password = texto(c.password)
     if (!REGEX_EMAIL.test(email)) errores.email = "Email invalido."
@@ -83,9 +89,9 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
       errores.password = `La contrasena debe tener al menos ${LARGO_MINIMO_PASSWORD} caracteres.`
     }
     if (Object.keys(errores).length > 0) return { ok: false, errores }
-    return { ok: true, pedido: { club_id, full_name, role, email, password } }
+    return { ok: true, pedido: { club_id, full_name, role: role as RolConEmail, email, password } }
   }
 
-  errores.role = "Rol invalido: cashier, bartender o club_admin."
+  errores.role = "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online o club_admin."
   return { ok: false, errores }
 }

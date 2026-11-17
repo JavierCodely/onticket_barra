@@ -278,7 +278,7 @@ describe("ImpuestosPage", () => {
     expect(within(tarjeta).getByRole("switch", { name: "Activo: Comisión tarjeta" })).toBeChecked()
 
     const fijo = screen.getByText("Ingresos brutos").closest("li") as HTMLElement
-    expect(within(fijo).getByText("$50,00 por unidad")).toBeInTheDocument()
+    expect(within(fijo).getByText("$50,00 por venta")).toBeInTheDocument()
     expect(within(fijo).getByText("Transferencia")).toBeInTheDocument()
     expect(within(fijo).getByRole("switch", { name: "Activo: Ingresos brutos" })).not.toBeChecked()
 
@@ -325,7 +325,7 @@ describe("ImpuestosPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo impuesto" }))
     await userEvent.type(screen.getByLabelText("Nombre"), "Tasa municipal")
     await userEvent.selectOptions(screen.getByLabelText("Tipo"), "fixed")
-    await userEvent.type(screen.getByLabelText("Monto por unidad ($)"), "20")
+    await userEvent.type(screen.getByLabelText("Monto por venta ($)"), "20")
     // un impuesto nuevo solo ofrece los metodos activos
     expect(screen.queryByLabelText(/Tarjeta/)).not.toBeInTheDocument()
     expect(screen.getByText(/Pago mixto/)).toBeInTheDocument()

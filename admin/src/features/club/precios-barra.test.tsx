@@ -7,7 +7,16 @@ import { ProductosPage } from "./ProductosPage"
 
 const CLUB = "club-1"
 // Montos como numero: asi los manda Supabase.
-const CORONA = { id: "p1", name: "Corona", sku: null, category_id: null, cost: 1000, price: 5000, image_url: null, active: true }
+const CORONA = {
+  id: "p1",
+  name: "Corona",
+  sku: null,
+  category_id: null,
+  cost: 1000,
+  price: 5000,
+  image_url: null,
+  active: true,
+}
 const BARRA = { id: "l1", name: "Barra principal", kind: "bar", active: true }
 const VIP = { id: "l3", name: "Barra VIP", kind: "bar", active: true }
 const VIEJA = { id: "l4", name: "Barra vieja", kind: "bar", active: false }
@@ -39,7 +48,11 @@ describe("precio por barra: que se agrega, cambia o borra", () => {
     const plan = planificarPreciosBarra("p1", actuales, { l3: "7500", l1: "", l9: "6000,50" })
     expect(plan).toEqual({
       ok: true,
-      valor: { insertar: [{ location_id: "l9", price: "6000.50" }], actualizar: [{ id: "pb1", price: "7500" }], borrar: ["pb2"] },
+      valor: {
+        insertar: [{ location_id: "l9", price: "6000.50" }],
+        actualizar: [{ id: "pb1", price: "7500" }],
+        borrar: ["pb2"],
+      },
     })
     expect(planificarPreciosBarra("p1", actuales, { l3: "7000.00", l1: "5500" })).toEqual({
       ok: true,
@@ -89,7 +102,11 @@ describe("Productos: precio por barra", () => {
   })
 
   it("asignar un precio a la Barra VIP: inserta solo club, producto, barra y precio", async () => {
-    const falso = cliente([{ data: [], error: null }, { data: null, error: null }, { data: [PRECIO_VIP], error: null }])
+    const falso = cliente([
+      { data: [], error: null },
+      { data: null, error: null },
+      { data: [PRECIO_VIP], error: null },
+    ])
     render(<ProductosPage client={falso.client} clubId={CLUB} />)
     const dialogo = await abrirEditar()
     const seccion = within(dialogo).getByRole("region", { name: "Precio por barra" })
@@ -134,7 +151,11 @@ describe("Productos: precio por barra", () => {
     await within(seccion).findByText("Precios por barra guardados.")
 
     const [cambio, borrado] = escrituras(falso)
-    expect(cambio).toMatchObject({ operacion: "update", fila: { price: "7500" }, filtros: [{ metodo: "eq", args: ["id", "pb1"] }] })
+    expect(cambio).toMatchObject({
+      operacion: "update",
+      fila: { price: "7500" },
+      filtros: [{ metodo: "eq", args: ["id", "pb1"] }],
+    })
     expect(borrado).toMatchObject({ operacion: "delete", filtros: [{ metodo: "in", args: ["id", ["pb1"]] }] })
     expect(screen.getByText("Corona").closest("tr")).not.toHaveTextContent("Barra VIP")
   })
@@ -144,7 +165,7 @@ describe("Productos: precio por barra", () => {
     render(<ProductosPage client={falso.client} clubId={CLUB} />)
     const dialogo = await abrirEditar()
     const seccion = within(dialogo).getByRole("region", { name: "Precio por barra" })
-    await userEvent.type(within(seccion).getByLabelText("Barra principal"), "abc")
+    await userEvent.type(within(seccion).getByLabelText("Barra principal"), "1,2,3")
     await userEvent.click(within(seccion).getByRole("button", { name: "Guardar precios por barra" }))
     expect(within(seccion).getByRole("alert")).toHaveTextContent("Precio inválido")
     expect(within(seccion).getByLabelText("Barra principal")).toHaveAttribute("aria-invalid", "true")
@@ -152,7 +173,10 @@ describe("Productos: precio por barra", () => {
   })
 
   it("si la base rechaza el cambio, lo dice", async () => {
-    const falso = cliente([{ data: [], error: null }, { data: null, error: { message: "permission denied" } }])
+    const falso = cliente([
+      { data: [], error: null },
+      { data: null, error: { message: "permission denied" } },
+    ])
     render(<ProductosPage client={falso.client} clubId={CLUB} />)
     const dialogo = await abrirEditar()
     const seccion = within(dialogo).getByRole("region", { name: "Precio por barra" })

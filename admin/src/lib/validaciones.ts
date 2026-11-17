@@ -1,5 +1,6 @@
 // Reglas de validacion del panel. Son una ayuda para el usuario: la base
 // (CHECK y triggers) vuelve a validar todo. Nunca confiar solo en esto.
+import type { Rol, RolPosnet } from "./roles"
 
 export type DatosClub = {
   name: string
@@ -88,7 +89,7 @@ export function validarImpuesto(datos: DatosImpuesto): Resultado<ValorImpuesto, 
       errores.valor = "El porcentaje debe ser mayor a 0 y hasta 100 (ej: 3 o 1.2)."
     }
   } else if (!REGEX_MONTO.test(valor) || Number(valor) <= 0) {
-    errores.valor = "El monto por unidad debe ser mayor a 0 (ej: 50 o 50.50)."
+    errores.valor = "El monto por venta debe ser mayor a 0 (ej: 50 o 50.50)."
   }
   const metodos = [...new Set(datos.metodos)]
   if (metodos.length === 0) errores.metodos = "Elegí al menos un método de pago."
@@ -180,7 +181,7 @@ export function validarMovimiento(datos: DatosMovimiento): Resultado<FilaMovimie
 // Alta de personal. Ayuda al usuario; la Edge Function admin-create-user
 // vuelve a validar todo y calcula el hash del PIN.
 // ---------------------------------------------------------------------
-export type RolPersonal = "cashier" | "bartender" | "club_admin"
+export type RolPersonal = Rol
 
 export type DatosPersonal = {
   fullName: string
@@ -192,8 +193,8 @@ export type DatosPersonal = {
 }
 
 export type PedidoPersonal =
-  | { full_name: string; role: "cashier" | "bartender"; username: string; pin: string }
-  | { full_name: string; role: "club_admin"; email: string; password: string }
+  | { full_name: string; role: RolPosnet; username: string; pin: string }
+  | { full_name: string; role: "club_admin" | "cashier_online"; email: string; password: string }
 
 export type ErroresPersonal = Partial<Record<keyof DatosPersonal, string>>
 
@@ -212,12 +213,12 @@ export function validarPersonal(datos: DatosPersonal): Resultado<PedidoPersonal,
   const full_name = datos.fullName.trim()
   if (!full_name) errores.fullName = "Ingresá el nombre."
 
-  if (datos.role === "club_admin") {
+  if (datos.role === "club_admin" || datos.role === "cashier_online") {
     const email = datos.email.trim().toLowerCase()
     if (!REGEX_EMAIL.test(email)) errores.email = "Ingresá un email válido."
     if (datos.password.length < 8) errores.password = "La contraseña debe tener al menos 8 caracteres."
     if (Object.keys(errores).length > 0) return { ok: false, errores }
-    return { ok: true, valor: { full_name, role: "club_admin", email, password: datos.password } }
+    return { ok: true, valor: { full_name, role: datos.role, email, password: datos.password } }
   }
 
   const username = datos.username.trim().toLowerCase()
@@ -285,6 +286,22 @@ export function validarCambio(texto: string, obligatorio = false): Resultado<str
     return obligatorio ? { ok: false, errores: "Ingresá un monto mayor a 0." } : { ok: true, valor: "0" }
   }
   if (!REGEX_MONTO.test(valor)) return { ok: false, errores: "Monto inválido (ej: 20000 o 20000.50)." }
+  return { ok: true, valor }
+}
+
+// ---------------------------------------------------------------------
+// Tope por noche de cada Caja RRPP (club_settings.rrpp_night_limit,
+// numeric(12,2), regla 40). Vacio = sin tope (null). 0 o mas.
+// ---------------------------------------------------------------------
+const REGEX_TOPE = /^\d{1,10}(\.\d{1,2})?$/
+
+export function validarTopeRrpp(texto: string): Resultado<string | null, string> {
+  const valor = texto.trim().replace(",", ".")
+  if (valor === "") return { ok: true, valor: null }
+  if (valor.startsWith("-")) return { ok: false, errores: "El tope no puede ser negativo." }
+  if (!REGEX_TOPE.test(valor)) {
+    return { ok: false, errores: "Monto inválido (ej: 50000 o 50000.50). Dejalo vacío para no poner tope." }
+  }
   return { ok: true, valor }
 }
 

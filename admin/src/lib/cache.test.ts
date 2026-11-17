@@ -3,12 +3,22 @@ import { crearClienteFalso, SESION_DE_PRUEBA } from "@/test/supabaseFalso"
 import {
   DURACION_CACHE_MS,
   actualizarMiPerfil,
+  cambiarPin,
+  listarPersonal,
   cambiarActivoProducto,
   guardarPaleta,
+  guardarTopeRrpp,
+  obtenerConfiguracion,
   obtenerPaleta,
+  problemasRrppDeNoche,
+  totalesRrppDeNoche,
+  vendidoDeNoche,
   listarActividad,
   nombresAdministradores,
   crearBarra,
+  guardarCajaMp,
+  listarCajas,
+  obtenerCuentaMp,
   invalidarCache,
   listarClubs,
   listarProductos,
@@ -63,6 +73,21 @@ describe("cache del panel", () => {
     await listarUbicaciones(falso.client, CLUB)
     await crearBarra(falso.client, CLUB, "VIP")
     expect(await listarUbicaciones(falso.client, CLUB)).toEqual([{ id: "l9" }])
+  })
+
+  it("cambiar el PIN va por admin-reset-pin y vacia el cache (el personal se vuelve a pedir)", async () => {
+    const JUAN = { id: "u1", full_name: "Juan", role: "cashier", active: true }
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      users: [ok([JUAN]), ok([JUAN])],
+      "fn:admin-reset-pin": [ok({ ok: true, desbloqueado: true })],
+    })
+    await listarPersonal(falso.client, CLUB)
+    await listarPersonal(falso.client, CLUB)
+    expect(pedidos(falso, "users")).toBe(1)
+    expect(await cambiarPin(falso.client, CLUB, "u1", "583920")).toEqual({ desbloqueado: true })
+    expect(falso.invocaciones).toEqual([{ nombre: "admin-reset-pin", body: { club_id: CLUB, user_id: "u1", pin: "583920" } }])
+    await listarPersonal(falso.client, CLUB)
+    expect(pedidos(falso, "users")).toBe(2)
   })
 
   it("vence a los 60 segundos", async () => {
@@ -131,6 +156,62 @@ describe("cache del panel", () => {
     expect(pedidos(falso, "club_settings")).toBe(1)
     await guardarPaleta(falso.client, CLUB, "coral")
     expect(await obtenerPaleta(falso.client, CLUB)).toBe("violeta")
+  })
+
+  it("configuracion del club (paleta y tope RRPP): un solo pedido en cache; guardar el tope lo vacia", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      club_settings: [
+        ok({ palette: "azul", rrpp_night_limit: 50000 }),
+        ok([{ rrpp_night_limit: "80000.00" }]),
+        ok({ palette: "azul", rrpp_night_limit: "80000.00" }),
+      ],
+    })
+    expect(await obtenerConfiguracion(falso.client, CLUB)).toEqual({ palette: "azul", rrpp_night_limit: 50000 })
+    // La paleta sale de la misma lectura guardada
+    expect(await obtenerPaleta(falso.client, CLUB)).toBe("azul")
+    expect(pedidos(falso, "club_settings")).toBe(1)
+
+    await guardarTopeRrpp(falso.client, CLUB, "80000.00")
+    expect((await obtenerConfiguracion(falso.client, CLUB)).rrpp_night_limit).toBe("80000.00")
+    expect(pedidos(falso, "club_settings")).toBe(3) // lectura, update (con select) y lectura nueva
+  })
+
+  it("sin tope guardado (o fila sin la columna) es null; guardar sin fila devuelta falla", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, { club_settings: [ok({ palette: "violeta" }), ok([])] })
+    expect((await obtenerConfiguracion(falso.client, CLUB)).rrpp_night_limit).toBeNull()
+    await expect(guardarTopeRrpp(falso.client, CLUB, null)).rejects.toThrow("No se pudo guardar el tope.")
+  })
+
+  it("el resumen RRPP de la noche NO se guarda: son ventas", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      v_rrpp_night_totals: [ok([]), ok([{ cashier_user_id: "u4" }])],
+      v_rrpp_issues: [ok([]), ok([{ issue: "below_cost" }])],
+    })
+    await totalesRrppDeNoche(falso.client, CLUB, "n1")
+    expect(await totalesRrppDeNoche(falso.client, CLUB, "n1")).toEqual([{ cashier_user_id: "u4" }])
+    await problemasRrppDeNoche(falso.client, CLUB, "n1")
+    expect(await problemasRrppDeNoche(falso.client, CLUB, "n1")).toEqual([{ issue: "below_cost" }])
+  })
+
+  it("lo vendido de la noche (Inicio y cierre) NO se guarda: son ventas", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      v_night_stock_summary: [ok([{ product_id: "p1", sold_quantity: 2 }]), ok([{ product_id: "p1", sold_quantity: "5" }])],
+    })
+    expect((await vendidoDeNoche(falso.client, CLUB, "n1", "l1")).get("p1")).toBe(2)
+    expect((await vendidoDeNoche(falso.client, CLUB, "n1", "l1")).get("p1")).toBe(5)
+  })
+
+  it("caja de Mercado Pago: guardarla vacia el cache de cajas; la cuenta de MP no se guarda", async () => {
+    const C1 = { id: "r1", name: "Caja 1", inventory_location_id: "l1", active: true, mp_external_pos_id: null }
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      cash_registers: [ok([C1]), ok({ ...C1, mp_external_pos_id: "CAJA1" }), ok([{ ...C1, mp_external_pos_id: "CAJA1" }])],
+      mp_accounts: [ok(null), ok({ nickname: "CLUBA", collector_id: "1", live_mode: true, connected_at: "x" })],
+    })
+    await listarCajas(falso.client, CLUB)
+    await guardarCajaMp(falso.client, "r1", "CAJA1")
+    expect((await listarCajas(falso.client, CLUB))[0].mp_external_pos_id).toBe("CAJA1")
+    expect(await obtenerCuentaMp(falso.client, CLUB)).toBeNull()
+    expect((await obtenerCuentaMp(falso.client, CLUB))?.nickname).toBe("CLUBA")
   })
 
   it("invalidarCache a mano vacia todo", async () => {

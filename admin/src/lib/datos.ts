@@ -7,14 +7,10 @@ import type { PlanPreciosBarra, PrecioBarra } from "./precios-barra"
 import type { ComboItemGuardado, PlanComboItems, ValorCombo } from "./combos"
 import type { CondicionesPromocion, ValorPromocion, VigenciaPromocion } from "./promociones"
 import type { Actividad } from "./historial"
+import { esRolDeCaja, type RolPosnet } from "./roles"
+import type { LineaRrpp, ProblemaRrpp, TotalRrpp } from "./rrpp"
 import { PALETA_POR_DEFECTO, esPaleta, type CodigoPaleta } from "./paletas"
-import type {
-  DatosClub,
-  FilaMovimiento,
-  PedidoPersonal,
-  ValorImpuesto,
-  ValorProducto,
-} from "@/lib/validaciones"
+import type { DatosClub, FilaMovimiento, PedidoPersonal, ValorImpuesto, ValorProducto } from "@/lib/validaciones"
 
 export type Club = {
   id: string
@@ -50,6 +46,8 @@ export type Caja = {
   name: string
   inventory_location_id: string
   active: boolean
+  // Caja (POS) de Mercado Pago de la Caja online (archivo 29): su external_id.
+  mp_external_pos_id?: string | null
 }
 
 export type Persona = {
@@ -139,17 +137,11 @@ const COLUMNAS_CLUB = "id, name, slug, timezone, business_day_start_hour, active
 
 export async function listarClubs(client: SupabaseClient): Promise<Club[]> {
   return enCache(client, `clubs`, async () => {
-    return sinError<Club[]>(
-      await client.from("clubs").select(COLUMNAS_CLUB).is("deleted_at", null).order("name"),
-    )
+    return sinError<Club[]>(await client.from("clubs").select(COLUMNAS_CLUB).is("deleted_at", null).order("name"))
   })
 }
 
-export async function crearClub(
-  client: SupabaseClient,
-  adminId: string,
-  datos: DatosClub,
-): Promise<Club> {
+export async function crearClub(client: SupabaseClient, adminId: string, datos: DatosClub): Promise<Club> {
   invalidarCache(client)
   return sinError<Club>(
     await client
@@ -187,11 +179,7 @@ export async function listarProductos(
   })
 }
 
-export async function crearProducto(
-  client: SupabaseClient,
-  clubId: string,
-  valor: ValorProducto,
-): Promise<Producto> {
+export async function crearProducto(client: SupabaseClient, clubId: string, valor: ValorProducto): Promise<Producto> {
   invalidarCache(client)
   return sinError<Producto>(
     await client
@@ -340,7 +328,7 @@ async function crearUbicacion(
   )
 }
 
-const COLUMNAS_CAJA = "id, name, inventory_location_id, active"
+const COLUMNAS_CAJA = "id, name, inventory_location_id, active, mp_external_pos_id"
 
 export async function listarCajas(client: SupabaseClient, clubId: string): Promise<Caja[]> {
   return enCache(client, `cajas:${clubId}`, async () => {
@@ -366,6 +354,24 @@ export async function crearCaja(
     await client
       .from("cash_registers")
       .insert({ club_id: clubId, name: nombre, inventory_location_id: ubicacionId, active: true })
+      .select(COLUMNAS_CAJA)
+      .single(),
+  )
+}
+
+// Caja de Mercado Pago de una caja (external_id del POS, 1 a 40 letras o
+// numeros; null = sin Mercado Pago). Unica por club. Queda en el Historial.
+export async function guardarCajaMp(
+  client: SupabaseClient,
+  cajaId: string,
+  externalPosId: string | null,
+): Promise<Caja> {
+  invalidarCache(client)
+  return sinError<Caja>(
+    await client
+      .from("cash_registers")
+      .update({ mp_external_pos_id: externalPosId })
+      .eq("id", cajaId)
       .select(COLUMNAS_CAJA)
       .single(),
   )
@@ -403,11 +409,7 @@ export class ErrorDeAlta extends Error {
 
 // Alta de personal: SOLO por la Edge Function (el hash del PIN se calcula
 // en el servidor). supabase-js agrega el JWT de la sesion.
-export async function crearPersonal(
-  client: SupabaseClient,
-  clubId: string,
-  pedido: PedidoPersonal,
-): Promise<Persona> {
+export async function crearPersonal(client: SupabaseClient, clubId: string, pedido: PedidoPersonal): Promise<Persona> {
   invalidarCache(client)
   const { data, error } = await client.functions.invoke("admin-create-user", {
     body: { club_id: clubId, ...pedido },
@@ -443,8 +445,8 @@ async function errorDeEdgeFunction(error: unknown, porDefecto: string, funcion: 
 }
 
 // Editar personal: SOLO por la Edge Function admin-update-user (el panel no
-// tiene UPDATE sobre users). Nombre, rol (cajero <-> barra) y activo.
-export type CambiosPersonal = { full_name?: string; role?: "cashier" | "bartender"; active?: boolean }
+// tiene UPDATE sobre users). Nombre, rol (cajero, Caja RRPP o barra) y activo.
+export type CambiosPersonal = { full_name?: string; role?: RolPosnet; active?: boolean }
 
 export async function editarPersonal(
   client: SupabaseClient,
@@ -460,8 +462,26 @@ export async function editarPersonal(
   throw await errorDeEdgeFunction(error, "No se pudo guardar el cambio.", "admin-update-user")
 }
 
+// Cambiar el PIN: SOLO por la Edge Function admin-reset-pin (el hash se
+// calcula en el servidor). Levanta el bloqueo por intentos. El PIN no se
+// guarda en ningun lado del panel.
+export async function cambiarPin(
+  client: SupabaseClient,
+  clubId: string,
+  userId: string,
+  pin: string,
+): Promise<{ desbloqueado: boolean }> {
+  invalidarCache(client)
+  const { data, error } = await client.functions.invoke("admin-reset-pin", {
+    body: { club_id: clubId, user_id: userId, pin },
+  })
+  if (!error) return { desbloqueado: (data as { desbloqueado?: boolean } | null)?.desbloqueado === true }
+  throw await errorDeEdgeFunction(error, "No se pudo cambiar el PIN.", "admin-reset-pin")
+}
+
 // ---------------------------------------------------------------------
-// Asignacion de personal: cajero -> una caja; barra -> una barra (15).
+// Asignacion de personal: cajero y Caja RRPP -> una caja; barra -> una
+// barra (archivos 15 y 24).
 // Una por persona. Quitar = borrar la fila (queda auditado).
 // ---------------------------------------------------------------------
 export type Asignacion = {
@@ -481,7 +501,7 @@ export async function listarAsignaciones(client: SupabaseClient, clubId: string)
   })
 }
 
-// destino: el id de la caja (cajero) o de la barra (bartender).
+// destino: el id de la caja (cajero o Caja RRPP) o de la barra (bartender).
 export async function asignarPersonal(
   client: SupabaseClient,
   clubId: string,
@@ -490,10 +510,9 @@ export async function asignarPersonal(
   existente: Asignacion | null,
 ): Promise<Asignacion> {
   invalidarCache(client)
-  const destino =
-    persona.role === "cashier"
-      ? { cash_register_id: destinoId, location_id: null }
-      : { cash_register_id: null, location_id: destinoId }
+  const destino = esRolDeCaja(persona.role)
+    ? { cash_register_id: destinoId, location_id: null }
+    : { cash_register_id: null, location_id: destinoId }
   if (existente) {
     return sinError<Asignacion>(
       await client
@@ -530,17 +549,18 @@ export type Saldo = {
 
 export async function listarSaldos(client: SupabaseClient, clubId: string): Promise<Saldo[]> {
   return sinError<Saldo[]>(
-    await client
-      .from("inventory_balances")
-      .select("location_id, product_id, quantity")
-      .eq("club_id", clubId),
+    await client.from("inventory_balances").select("location_id, product_id, quantity").eq("club_id", clubId),
   )
 }
 
 // Una sola insercion: una transferencia (dos lineas) entra completa o no entra.
 // Costo de compra nuevo (por ejemplo, el de la ultima factura). Solo el
 // costo: no altera ventas pasadas (regla 7).
-export async function actualizarCostoProducto(client: SupabaseClient, productoId: string, cost: string): Promise<Producto> {
+export async function actualizarCostoProducto(
+  client: SupabaseClient,
+  productoId: string,
+  cost: string,
+): Promise<Producto> {
   invalidarCache(client)
   return sinError<Producto>(
     await client.from("products").update({ cost }).eq("id", productoId).select(COLUMNAS_PRODUCTO).single(),
@@ -553,11 +573,7 @@ export async function registrarMovimientos(
   filas: FilaMovimiento[],
 ): Promise<void> {
   invalidarCache(client)
-  sinError(
-    await client
-      .from("inventory_movements")
-      .insert(filas.map((f) => ({ club_id: clubId, ...f }))),
-  )
+  sinError(await client.from("inventory_movements").insert(filas.map((f) => ({ club_id: clubId, ...f }))))
 }
 
 // ---------------------------------------------------------------------
@@ -616,7 +632,10 @@ export async function crearCombo(
     .from("combo_items")
     .insert(valor.items.map((i) => ({ club_id: clubId, combo_id: combo.id, ...i })))
   if (error) {
-    throw new ErrorDeCombo("El combo se creó, pero no se guardaron sus productos. Abrilo con Editar y agregalos.", combo)
+    throw new ErrorDeCombo(
+      "El combo se creó, pero no se guardaron sus productos. Abrilo con Editar y agregalos.",
+      combo,
+    )
   }
   return leerCombo(client, clubId, combo.id)
 }
@@ -638,15 +657,11 @@ export async function actualizarCombo(
   )
   if (plan.borrar.length > 0) sinError(await client.from("combo_items").delete().in("id", plan.borrar))
   for (const c of plan.actualizar) {
-    sinError(
-      await client.from("combo_items").update({ quantity: c.quantity, unit_price: c.unit_price }).eq("id", c.id),
-    )
+    sinError(await client.from("combo_items").update({ quantity: c.quantity, unit_price: c.unit_price }).eq("id", c.id))
   }
   if (plan.insertar.length > 0) {
     sinError(
-      await client
-        .from("combo_items")
-        .insert(plan.insertar.map((i) => ({ club_id: clubId, combo_id: comboId, ...i }))),
+      await client.from("combo_items").insert(plan.insertar.map((i) => ({ club_id: clubId, combo_id: comboId, ...i }))),
     )
   }
   return leerCombo(client, clubId, comboId)
@@ -740,11 +755,7 @@ export async function listarImpuestos(client: SupabaseClient, clubId: string): P
   })
 }
 
-export async function crearImpuesto(
-  client: SupabaseClient,
-  clubId: string,
-  valor: ValorImpuesto,
-): Promise<Impuesto> {
+export async function crearImpuesto(client: SupabaseClient, clubId: string, valor: ValorImpuesto): Promise<Impuesto> {
   invalidarCache(client)
   const fila = sinError<FilaImpuesto>(
     await client
@@ -798,18 +809,12 @@ export async function actualizarImpuesto(
     )
   }
   if (quitar.length > 0) {
-    sinError(
-      await client.from("tax_payment_methods").delete().eq("tax_id", anterior.id).in("method", quitar),
-    )
+    sinError(await client.from("tax_payment_methods").delete().eq("tax_id", anterior.id).in("method", quitar))
   }
   return { ...fila, metodos: valor.metodos }
 }
 
-export async function cambiarActivoImpuesto(
-  client: SupabaseClient,
-  id: string,
-  active: boolean,
-): Promise<void> {
+export async function cambiarActivoImpuesto(client: SupabaseClient, id: string, active: boolean): Promise<void> {
   invalidarCache(client)
   sinError(await client.from("taxes").update({ active }).eq("id", id))
 }
@@ -860,12 +865,7 @@ const COLUMNAS_NOCHE = "id, started_at, ended_at"
 
 export async function obtenerNocheAbierta(client: SupabaseClient, clubId: string): Promise<Noche | null> {
   return sinError<Noche | null>(
-    await client
-      .from("club_nights")
-      .select(COLUMNAS_NOCHE)
-      .eq("club_id", clubId)
-      .is("ended_at", null)
-      .maybeSingle(),
+    await client.from("club_nights").select(COLUMNAS_NOCHE).eq("club_id", clubId).is("ended_at", null).maybeSingle(),
   )
 }
 
@@ -998,6 +998,26 @@ export async function recargasDeNoche(client: SupabaseClient, clubId: string, no
   return sinError<Recarga[]>(await consulta.order("occurred_at"))
 }
 
+// Unidades vendidas en una barra durante la noche (v_night_stock_summary,
+// archivo 12): suma lo cobrado en todas las cajas de esa barra; no cuenta
+// lo entregado por sustitucion. Son ventas: NO se guarda en cache.
+export async function vendidoDeNoche(
+  client: SupabaseClient,
+  clubId: string,
+  nocheId: string,
+  barraId: string,
+): Promise<Map<string, number>> {
+  const filas = sinError<{ product_id: string; sold_quantity: number | string | null }[]>(
+    await client
+      .from("v_night_stock_summary")
+      .select("product_id, sold_quantity")
+      .eq("club_id", clubId)
+      .eq("night_id", nocheId)
+      .eq("location_id", barraId),
+  )
+  return new Map(filas.map((f) => [f.product_id, Number(f.sold_quantity ?? 0)]))
+}
+
 // ---------------------------------------------------------------------
 // Ventas (vista v_sales_list) y su resumen por caja
 // ---------------------------------------------------------------------
@@ -1020,11 +1040,12 @@ export type Venta = {
   pix_amount: Monto
   transfer_amount: Monto
   outside_night: boolean
+  is_rrpp: boolean // archivo 24: la vendio una Caja RRPP (foto del servidor)
 }
 
 // Una sola cadena literal: supabase-js deduce el tipo de la respuesta.
 const COLUMNAS_VENTA =
-  "id, night_id, ticket_number, total, status, created_at_device, delivered_at, cash_register_id, cash_register_name, cashier_user_id, cashier_name, delivered_by_name, payment_methods, is_mixed, cash_amount, pix_amount, transfer_amount, outside_night"
+  "id, night_id, ticket_number, total, status, created_at_device, delivered_at, cash_register_id, cash_register_name, cashier_user_id, cashier_name, delivered_by_name, payment_methods, is_mixed, cash_amount, pix_amount, transfer_amount, outside_night, is_rrpp"
 
 export type FiltrosVentas = {
   nocheId: string // "" = todas
@@ -1034,6 +1055,7 @@ export type FiltrosVentas = {
   cajeroId: string
   cajaId: string
   estado: "" | "pending" | "delivered"
+  rrpp: "" | "si" | "no" // "si" = solo ventas de Caja RRPP; "no" = sin ellas
 }
 
 export const FILTROS_VACIOS: FiltrosVentas = {
@@ -1044,6 +1066,7 @@ export const FILTROS_VACIOS: FiltrosVentas = {
   cajeroId: "",
   cajaId: "",
   estado: "",
+  rrpp: "",
 }
 
 export const LIMITE_VENTAS = 300
@@ -1054,11 +1077,7 @@ export function diaSiguiente(fecha: string): string {
   return new Date(Date.UTC(a, m - 1, d + 1)).toISOString().slice(0, 10)
 }
 
-export async function listarVentas(
-  client: SupabaseClient,
-  clubId: string,
-  filtros: FiltrosVentas,
-): Promise<Venta[]> {
+export async function listarVentas(client: SupabaseClient, clubId: string, filtros: FiltrosVentas): Promise<Venta[]> {
   let consulta = client.from("v_sales_list").select(COLUMNAS_VENTA).eq("club_id", clubId)
   if (filtros.nocheId) consulta = consulta.eq("night_id", filtros.nocheId)
   if (filtros.desde) consulta = consulta.gte("created_at_device", filtros.desde)
@@ -1068,6 +1087,7 @@ export async function listarVentas(
   if (filtros.cajeroId) consulta = consulta.eq("cashier_user_id", filtros.cajeroId)
   if (filtros.cajaId) consulta = consulta.eq("cash_register_id", filtros.cajaId)
   if (filtros.estado) consulta = consulta.eq("status", filtros.estado)
+  if (filtros.rrpp) consulta = consulta.eq("is_rrpp", filtros.rrpp === "si")
   return sinError<Venta[]>(await consulta.order("created_at_device", { ascending: false }).limit(LIMITE_VENTAS))
 }
 
@@ -1083,37 +1103,116 @@ export type ResumenCaja = {
   pix_sales: Monto
   transfer_sales: Monto
   expected_cash: Monto
+  // Cobrado con QR de Mercado Pago (archivo 30). Falta si la vista es la vieja.
+  mercadopago_sales?: Monto
 }
 
 export async function resumenDeNoche(client: SupabaseClient, nocheId: string): Promise<ResumenCaja[]> {
   return sinError<ResumenCaja[]>(
     await client
       .from("v_night_register_summary")
-      .select(
-        "cash_register_id, cash_register_name, opening_float, added_float, float_total, tickets, sales_total, cash_sales, pix_sales, transfer_sales, expected_cash",
-      )
+      // "*": con la vista vieja (sin el archivo 30) no hay mercadopago_sales y
+      // una lista de columnas fallaria.
+      .select("*")
       .eq("night_id", nocheId)
       .order("cash_register_name"),
   )
 }
 
+export type ItemVenta = LineaRrpp & {
+  id: string
+  product_name: string
+  quantity: number
+  unit_price: Monto
+  line_total: Monto
+}
+
 export type DetalleVenta = {
-  items: { id: string; product_name: string; quantity: number; unit_price: Monto; line_total: Monto }[]
+  items: ItemVenta[]
   pagos: { method: string; amount: Monto }[]
   sustituciones: { sale_item_id: string; quantity: number; substitute_product_name: string }[]
+  // Impuestos de la venta (foto en sale_taxes; una fila por impuesto)
+  impuestos: { tax_name: string; amount: Monto }[]
 }
 
 export async function detalleDeVenta(client: SupabaseClient, ventaId: string): Promise<DetalleVenta> {
-  const [items, pagos, sustituciones] = await Promise.all([
-    client.from("sale_items").select("id, product_name, quantity, unit_price, line_total").eq("sale_id", ventaId),
+  const [items, pagos, sustituciones, impuestos] = await Promise.all([
+    client
+      .from("sale_items")
+      .select("id, product_name, quantity, unit_price, line_total, discount_amount, rrpp_kind, rrpp_value, rrpp_reason")
+      .eq("sale_id", ventaId),
     client.from("sale_payments").select("method, amount").eq("sale_id", ventaId),
-    client.from("sale_item_substitutions").select("sale_item_id, quantity, substitute_product_name").eq("sale_id", ventaId),
+    client
+      .from("sale_item_substitutions")
+      .select("sale_item_id, quantity, substitute_product_name")
+      .eq("sale_id", ventaId),
+    client.from("sale_taxes").select("tax_name, amount").eq("sale_id", ventaId).order("tax_name"),
   ])
   return {
     items: sinError<DetalleVenta["items"]>(items),
     pagos: sinError<DetalleVenta["pagos"]>(pagos),
     sustituciones: sinError<DetalleVenta["sustituciones"]>(sustituciones),
+    impuestos: sinError<DetalleVenta["impuestos"]>(impuestos),
   }
+}
+
+// Impuestos de la noche por caja, impuesto y metodo de pago (archivo 31;
+// el de un pago mixto ya viene repartido). Son ventas: sin cache.
+export type ImpuestoMetodo = {
+  cash_register_id: string
+  tax_id: string
+  tax_name: string
+  method: string
+  amount: Monto
+}
+
+export async function impuestosDeNoche(client: SupabaseClient, nocheId: string): Promise<ImpuestoMetodo[]> {
+  return sinError<ImpuestoMetodo[]>(
+    await client
+      .from("v_night_tax_by_method")
+      .select("cash_register_id, tax_id, tax_name, method, amount")
+      .eq("night_id", nocheId),
+  )
+}
+
+// ---------------------------------------------------------------------
+// Caja RRPP de la noche (archivo 24). Son ventas: NO se guardan en cache.
+// Siempre del club elegido (regla 26): se filtra por club y por noche.
+// ---------------------------------------------------------------------
+const COLUMNAS_TOTAL_RRPP =
+  "cashier_user_id, cashier_name, sales_count, collected, discount_lines, discount_amount, free_units, free_cost, free_list_value, total_benefit, night_limit, excess_amount, limit_exceeded"
+
+export async function totalesRrppDeNoche(
+  client: SupabaseClient,
+  clubId: string,
+  nocheId: string,
+): Promise<TotalRrpp[]> {
+  return sinError<TotalRrpp[]>(
+    await client
+      .from("v_rrpp_night_totals")
+      .select(COLUMNAS_TOTAL_RRPP)
+      .eq("club_id", clubId)
+      .eq("night_id", nocheId)
+      .order("cashier_name"),
+  )
+}
+
+const COLUMNAS_PROBLEMA_RRPP =
+  "issue, sale_id, ticket_number, sale_item_id, cashier_user_id, cashier_name, product_name, rrpp_kind, rrpp_reason, amount, expected_amount, occurred_at"
+
+export async function problemasRrppDeNoche(
+  client: SupabaseClient,
+  clubId: string,
+  nocheId: string,
+): Promise<ProblemaRrpp[]> {
+  return sinError<ProblemaRrpp[]>(
+    await client
+      .from("v_rrpp_issues")
+      .select(COLUMNAS_PROBLEMA_RRPP)
+      .eq("club_id", clubId)
+      .eq("night_id", nocheId)
+      .order("occurred_at", { ascending: false }),
+  )
 }
 
 // Tiempo real (Supabase Realtime respeta RLS): cualquier venta, pago, retiro
@@ -1221,7 +1320,11 @@ async function guardarBarras(
   }
 }
 
-export async function crearPromocion(client: SupabaseClient, clubId: string, valor: ValorPromocion): Promise<Promocion> {
+export async function crearPromocion(
+  client: SupabaseClient,
+  clubId: string,
+  valor: ValorPromocion,
+): Promise<Promocion> {
   invalidarCache(client)
   const fila = sinError<FilaPromocion>(
     await client
@@ -1376,17 +1479,45 @@ export async function actualizarMiPerfil(client: SupabaseClient, id: string, dat
 }
 
 // ---------------------------------------------------------------------
-// Configuracion del club (archivo 20): por ahora, su paleta de colores.
-// La fila la crea la base; el panel solo cambia la paleta. Si todavia no
-// llego (o el valor es desconocido), se usa la de Onticket.
+// Configuracion del club (archivos 20 y 24): paleta de colores y tope por
+// noche de cada Caja RRPP. La fila la crea la base; el panel solo cambia
+// esas dos columnas. Si todavia no llego (o la paleta es desconocida), se
+// usa la de Onticket y sin tope.
 // ---------------------------------------------------------------------
-export async function obtenerPaleta(client: SupabaseClient, clubId: string): Promise<CodigoPaleta> {
+export type ConfiguracionClub = {
+  palette: CodigoPaleta
+  rrpp_night_limit: Monto | null // null = sin tope
+}
+
+export async function obtenerConfiguracion(client: SupabaseClient, clubId: string): Promise<ConfiguracionClub> {
   const fila = await enCache(client, `configuracion:${clubId}`, async () => {
-    return sinError<{ palette: string } | null>(
-      await client.from("club_settings").select("palette").eq("club_id", clubId).maybeSingle(),
+    return sinError<{ palette: string; rrpp_night_limit?: Monto | null } | null>(
+      await client.from("club_settings").select("palette, rrpp_night_limit").eq("club_id", clubId).maybeSingle(),
     )
   })
-  return esPaleta(fila?.palette) ? fila.palette : PALETA_POR_DEFECTO
+  return {
+    palette: esPaleta(fila?.palette) ? fila.palette : PALETA_POR_DEFECTO,
+    rrpp_night_limit: fila?.rrpp_night_limit ?? null,
+  }
+}
+
+export async function obtenerPaleta(client: SupabaseClient, clubId: string): Promise<CodigoPaleta> {
+  return (await obtenerConfiguracion(client, clubId)).palette
+}
+
+// Tope por noche de cada Caja RRPP (texto con dos decimales o null = sin
+// tope). Solo esa columna; queda auditado (club_settings.updated).
+export async function guardarTopeRrpp(client: SupabaseClient, clubId: string, tope: string | null): Promise<void> {
+  invalidarCache(client)
+  const filas = sinError<{ rrpp_night_limit: Monto | null }[]>(
+    await client
+      .from("club_settings")
+      .update({ rrpp_night_limit: tope })
+      .eq("club_id", clubId)
+      .select("rrpp_night_limit"),
+  )
+  // Sin fila (o sin permiso, RLS): no se guardo nada.
+  if (!filas || filas.length === 0) throw new Error("No se pudo guardar el tope.")
 }
 
 export async function guardarPaleta(client: SupabaseClient, clubId: string, paleta: CodigoPaleta): Promise<void> {
@@ -1396,4 +1527,82 @@ export async function guardarPaleta(client: SupabaseClient, clubId: string, pale
   )
   // Sin fila (o sin permiso, RLS): no se guardo nada.
   if (!filas || filas.length === 0) throw new Error("No se pudo guardar la paleta.")
+}
+
+// ---------------------------------------------------------------------
+// Mercado Pago de la Caja online (archivo 29). El panel solo LEE la cuenta
+// conectada (sin secretos: no hay columnas de secretos). Conectar,
+// desconectar y verificar una caja va SOLO por la Edge Function mp-cuenta:
+// el Access Token y la clave del webhook van a Supabase Vault y no se
+// vuelven a mostrar. No se guarda en cache.
+// ---------------------------------------------------------------------
+export type CuentaMp = { nickname: string | null; collector_id: string; live_mode: boolean; connected_at: string }
+
+export async function obtenerCuentaMp(client: SupabaseClient, clubId: string): Promise<CuentaMp | null> {
+  const { data, error } = await client
+    .from("mp_accounts")
+    .select("nickname, collector_id, live_mode, connected_at")
+    .eq("club_id", clubId)
+    .eq("active", true)
+    .maybeSingle()
+  if (error) throw error
+  return (data as CuentaMp | null) ?? null
+}
+
+export async function conectarMp(
+  client: SupabaseClient,
+  clubId: string,
+  accessToken: string,
+  webhookSecret: string,
+  prueba: boolean,
+): Promise<{ webhook_url: string }> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", {
+    body: { club_id: clubId, accion: "conectar", access_token: accessToken, webhook_secret: webhookSecret, prueba },
+  })
+  if (!error) return { webhook_url: String((data as { webhook_url?: string }).webhook_url ?? "") }
+  throw await errorDeEdgeFunction(error, "No se pudo conectar la cuenta.", "mp-cuenta")
+}
+
+export async function desconectarMp(client: SupabaseClient, clubId: string): Promise<void> {
+  const { error } = await client.functions.invoke("mp-cuenta", { body: { club_id: clubId, accion: "desconectar" } })
+  if (error) throw await errorDeEdgeFunction(error, "No se pudo desconectar la cuenta.", "mp-cuenta")
+}
+
+export async function verificarCajaMp(client: SupabaseClient, clubId: string, externalPosId: string): Promise<boolean> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", {
+    body: { club_id: clubId, accion: "verificar_caja", external_pos_id: externalPosId },
+  })
+  if (!error) return (data as { existe?: boolean }).existe === true
+  throw await errorDeEdgeFunction(error, "No se pudo verificar la caja.", "mp-cuenta")
+}
+
+// Diagnostico de un cobro con QR (solo lectura; paso previo a la
+// conciliacion de comisiones). mp-cuenta devuelve una lista cerrada de
+// campos de la orden y del pago, sin datos del pagador.
+type Campos = Record<string, string | number | boolean | null>
+export type DiagnosticoMp = {
+  cobro: { id: string; aprobado: string | null }
+  orden: { estado: Campos; pagos: { datos: Campos; medio: Campos; campos: string[] }[]; campos: string[] }
+  pago: {
+    datos: Campos
+    comisiones: Campos[]
+    cargos: { datos: Campos; montos: Campos }[]
+    detalle_transaccion: Campos
+    campos: string[]
+    campos_detalle_transaccion: string[]
+  } | null
+  error_pago: string | null
+}
+
+export async function diagnosticarCobroMp(client: SupabaseClient, clubId: string): Promise<DiagnosticoMp> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", {
+    body: { club_id: clubId, accion: "diagnosticar_cobro" },
+  })
+  if (!error) return data as DiagnosticoMp
+  throw await errorDeEdgeFunction(error, "No se pudo leer el cobro en Mercado Pago.", "mp-cuenta")
+}
+
+// URL que se pega en "Webhooks" de la aplicacion de Mercado Pago (tema Order).
+export function urlWebhookMp(supabaseUrl: string, clubId: string): string {
+  return `${supabaseUrl.replace(/\/+$/, "")}/functions/v1/mp-webhook?club=${clubId}`
 }

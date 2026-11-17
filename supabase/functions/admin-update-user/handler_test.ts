@@ -5,10 +5,13 @@ import { validarEdicion } from "./validar.ts"
 const CLUB = "c0000000-0000-0000-0000-00000000000a"
 const OTRO_CLUB = "c0000000-0000-0000-0000-00000000000b"
 const JUAN = "30000000-0000-0000-0000-000000000001"
+const LOLA = "30000000-0000-0000-0000-000000000002"
 const ENCARGADO = "30000000-0000-0000-0000-000000000004"
+const OLGA = "30000000-0000-0000-0000-0000000000d1"
 
 const PERSONAS: Record<string, Persona> = {
   [JUAN]: { id: JUAN, full_name: "Juan", role: "cashier", active: true, username: "juan", email: null, auth_user_id: null },
+  [LOLA]: { id: LOLA, full_name: "Lola", role: "cashier_rrpp", active: true, username: "lola", email: null, auth_user_id: null },
   [ENCARGADO]: {
     id: ENCARGADO,
     full_name: "Encargado",
@@ -17,6 +20,15 @@ const PERSONAS: Record<string, Persona> = {
     username: null,
     email: "enc@test.com",
     auth_user_id: "auth-encargado",
+  },
+  [OLGA]: {
+    id: OLGA,
+    full_name: "Olga",
+    role: "cashier_online",
+    active: true,
+    username: null,
+    email: "olga@test.com",
+    auth_user_id: "auth-olga",
   },
 }
 
@@ -87,6 +99,17 @@ Deno.test("el rol de un encargado no se cambia", async () => {
   assertEquals(reg.updates, [])
 })
 
+Deno.test("el rol de una Caja online no se cambia (ni a cajero ni a barra)", async () => {
+  const { handler, reg } = armar()
+  for (const role of ["cashier", "bartender"]) {
+    const res = await handler(pedido({ club_id: CLUB, user_id: OLGA, role }))
+    assertEquals(res.status, 400)
+  }
+  assertEquals(reg.updates, [])
+  const nombre = await handler(pedido({ club_id: CLUB, user_id: OLGA, full_name: "Olga B" }))
+  assertEquals(nombre.status, 200, "el nombre si se cambia")
+})
+
 Deno.test("nadie se desactiva a si mismo", async () => {
   const { handler, reg } = armar()
   const res = await handler(pedido({ club_id: CLUB, user_id: ENCARGADO, active: false }, "token-enc"))
@@ -136,4 +159,59 @@ Deno.test("validacion", () => {
   assertEquals(validarEdicion({ club_id: CLUB, user_id: JUAN, full_name: "  " }).ok, false)
   assertEquals(validarEdicion({ club_id: "x", user_id: JUAN, full_name: "Ok" }).ok, false)
   assertEquals(validarEdicion([]).ok, false)
+})
+
+Deno.test("cajero -> cajaRRPP: cambia el rol y audita antes y despues", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: CLUB, user_id: JUAN, role: "cashier_rrpp" }))
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).role, "cashier_rrpp")
+  assertEquals(reg.updates, [{ userId: JUAN, role: "cashier_rrpp" }])
+  assertEquals(reg.auditorias.length, 1)
+  assertEquals(reg.auditorias[0].action, "user.updated")
+  assertEquals(reg.auditorias[0].entity_id, JUAN)
+  assertEquals(reg.auditorias[0].details, { role: { from: "cashier", to: "cashier_rrpp" } })
+})
+
+Deno.test("cajaRRPP -> cajero (vuelta) y cajaRRPP -> barra", async () => {
+  for (const destino of ["cashier", "bartender"]) {
+    const { handler, reg } = armar()
+    const res = await handler(pedido({ club_id: CLUB, user_id: LOLA, role: destino }))
+    assertEquals(res.status, 200)
+    assertEquals((await res.json()).role, destino)
+    assertEquals(reg.updates, [{ userId: LOLA, role: destino }])
+    assertEquals(reg.auditorias[0].details, { role: { from: "cashier_rrpp", to: destino } })
+  }
+})
+
+Deno.test("cajaRRPP -> cajaRRPP no escribe ni audita", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: CLUB, user_id: LOLA, role: "cashier_rrpp" }))
+  assertEquals(res.status, 200)
+  assertEquals(reg.updates, [])
+  assertEquals(reg.auditorias, [])
+})
+
+Deno.test("cajaRRPP -> encargado (club_admin) se rechaza con 400 sin tocar la base", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: CLUB, user_id: LOLA, role: "club_admin" }))
+  assertEquals(res.status, 400)
+  const cuerpo = await res.json()
+  assertEquals(cuerpo.errores.role, "Rol invalido: solo cashier, cashier_rrpp o bartender.")
+  assertEquals(reg.updates, [])
+  assertEquals(reg.auditorias, [])
+})
+
+Deno.test("el rol de un encargado tampoco pasa a cajaRRPP", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: CLUB, user_id: ENCARGADO, role: "cashier_rrpp" }))
+  assertEquals(res.status, 400)
+  assertEquals(reg.updates, [])
+})
+
+Deno.test("cambiar a cajaRRPP en un club ajeno: 403", async () => {
+  const { handler, reg } = armar()
+  const res = await handler(pedido({ club_id: OTRO_CLUB, user_id: JUAN, role: "cashier_rrpp" }))
+  assertEquals(res.status, 403)
+  assertEquals(reg.updates, [])
 })

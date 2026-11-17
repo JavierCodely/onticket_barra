@@ -1,0 +1,20 @@
+# Onticket - Sync Streams de PowerSync (CLAUDE.md, seccion 5).
+#
+# Se pega en el panel de PowerSync Cloud (instancia -> Sync Streams).
+# Los tokens los firma la Edge Function pos-login (JWKS en su URL GET) y
+# traen: sub = user_id, club_id, role y cash_register_id (caja). Todo
+# stream filtra por el club del token: un aparato nunca baja datos de otro
+# club (regla 1).
+#
+# PowerSync queda SOLO para el posnet (cajero y Caja RRPP). La PWA de barra
+# ya no lo usa: esta siempre online y habla con la Edge Function barra
+# (decidido por el duenio del proyecto el 2026-11-17). Los streams barra_*
+# se quitaron (estan en el historial de git). Los del posnet se suman
+# cuando se construya la app Kotlin.
+#
+# Tipos en SQLite: uuid, numeric y timestamptz llegan como texto; boolean
+# como 0/1. jsonb como texto JSON.
+config:
+  edition: 3
+
+streams: {}

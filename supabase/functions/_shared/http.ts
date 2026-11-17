@@ -30,3 +30,23 @@ export function tokenBearer(req: Request): string | null {
   const m = /^Bearer\s+(\S+)$/i.exec(valor)
   return m ? m[1] : null
 }
+
+// Envuelve un handler: si algo se rompe sin manejar (un bug, una API que el
+// runtime de Supabase no implementa), responde 500 CON los headers CORS.
+// Sin esto la respuesta de error sale sin CORS y el navegador la ve como
+// "sin conexion". Solo se loguea el tipo de error: el mensaje podria traer
+// datos del pedido.
+export function conErrorInterno(
+  nombre: string,
+  origen: string | undefined,
+  handler: (req: Request) => Promise<Response>,
+): (req: Request) => Promise<Response> {
+  return async (req) => {
+    try {
+      return await handler(req)
+    } catch (e) {
+      console.error(`${nombre}: error inesperado`, e instanceof Error ? e.name : typeof e)
+      return json({ error: "Error interno. Intentá de nuevo.", code: "error_interno" }, 500, corsHeaders(origen))
+    }
+  }
+}

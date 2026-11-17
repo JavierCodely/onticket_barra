@@ -107,6 +107,76 @@ describe("VentasPage", () => {
     expect(screen.getByLabelText("Transferencia: $6.000,00")).toBeInTheDocument()
     expect(screen.getByLabelText("Efectivo en Caja 1: $18.000,00")).toBeInTheDocument()
     expect(screen.getByText("inicial $10.000,00 + $5.000,00")).toBeInTheDocument()
+    // Sin cobros de Mercado Pago no se muestra el desglose
+    expect(screen.queryByText(/Mercado Pago/)).toBeNull()
+  })
+
+  it("resumen: lo cobrado con QR de Mercado Pago entra en Transferencia, con el desglose", async () => {
+    const { client } = clienteVentas({
+      v_night_register_summary: [
+        { data: [{ ...RESUMEN_CAJA1, sales_total: "14000.00", mercadopago_sales: "3000.00" }], error: null },
+      ],
+    })
+    render(<VentasPage client={client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    expect(await screen.findByLabelText("Transferencia: $9.000,00")).toBeInTheDocument()
+    expect(screen.getByText("Transferencia $6.000,00 + Mercado Pago $3.000,00")).toBeInTheDocument()
+    expect(screen.getByLabelText("Transferencia en Caja 1: $9.000,00")).toBeInTheDocument()
+  })
+
+  it("resumen con impuestos: cada método muestra el neto y en rojo cada impuesto con su total", async () => {
+    const { client } = clienteVentas({
+      v_night_tax_by_method: [
+        {
+          data: [
+            { cash_register_id: "c1", tax_id: "t1", tax_name: "Tasa fija", method: "cash", amount: "50.00" },
+            { cash_register_id: "c1", tax_id: "t2", tax_name: "Ingresos brutos", method: "cash", amount: "90.00" },
+            { cash_register_id: "c1", tax_id: "t3", tax_name: "Comision PIX", method: "pix", amount: "60.00" },
+            {
+              cash_register_id: "c1",
+              tax_id: "t4",
+              tax_name: "Debitos y creditos",
+              method: "transfer",
+              amount: "72.00",
+            },
+          ],
+          error: null,
+        },
+      ],
+    })
+    render(<VentasPage client={client} clubId={CLUB} nocheAbierta={NOCHE} />)
+
+    // Efectivo en caja es la plata fisica (no cambia); se ve el neto de las ventas y los dos impuestos con su total
+    expect(await screen.findByLabelText("Efectivo en caja: $18.000,00")).toBeInTheDocument()
+    expect(await screen.findByText("Ventas en efectivo sin impuestos $2.860,00")).toBeInTheDocument()
+    const efectivo = screen.getByRole("list", { name: "Impuestos de Efectivo en caja" })
+    expect(within(efectivo).getByText("Ingresos brutos")).toBeInTheDocument()
+    expect(within(efectivo).getByText("−$90,00")).toBeInTheDocument()
+    expect(within(efectivo).getByText("Tasa fija")).toBeInTheDocument()
+    expect(within(efectivo).getByText("Total impuestos")).toBeInTheDocument()
+    expect(within(efectivo).getByText("−$140,00")).toBeInTheDocument()
+
+    // PIX y transferencia: el numero grande ya es sin impuestos; un solo impuesto, sin "Total impuestos"
+    expect(screen.getByLabelText("PIX: $1.940,00")).toBeInTheDocument()
+    const pix = screen.getByRole("list", { name: "Impuestos de PIX" })
+    expect(within(pix).getByText("Comision PIX")).toBeInTheDocument()
+    expect(within(pix).queryByText("Total impuestos")).toBeNull()
+    expect(screen.getByLabelText("Transferencia: $5.928,00")).toBeInTheDocument()
+
+    // Total vendido neto: 11000 - 272
+    expect(screen.getByLabelText("Total vendido: $10.728,00")).toBeInTheDocument()
+    expect(
+      within(screen.getByRole("list", { name: "Impuestos de Total vendido" })).getByText("−$272,00"),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText("Impuestos de Caja 1: $272,00")).toHaveTextContent("−$272,00")
+  })
+
+  it("sin la vista de impuestos por método (archivo 31 sin aplicar) el resumen se ve igual", async () => {
+    const { client } = clienteVentas({
+      v_night_tax_by_method: [{ data: null, error: { message: "relation does not exist", code: "42P01" } }],
+    })
+    render(<VentasPage client={client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    expect(await screen.findByLabelText("PIX: $2.000,00")).toBeInTheDocument()
+    expect(screen.queryByRole("list", { name: /Impuestos de/ })).toBeNull()
   })
 
   it("filtra por metodo, cajero, estado y fechas (el hasta incluye todo el dia)", async () => {
@@ -115,14 +185,22 @@ describe("VentasPage", () => {
     await screen.findByRole("button", { name: "Venta C1-000001" })
 
     // solo los metodos activos, mas Mixto
-    const opcionesMetodo = within(screen.getByLabelText("Método de pago")).getAllByRole("option").map((o) => o.textContent)
+    const opcionesMetodo = within(screen.getByLabelText("Método de pago"))
+      .getAllByRole("option")
+      .map((o) => o.textContent)
     expect(opcionesMetodo).toEqual(["Todos", "PIX", "Transferencia", "Efectivo", "Mixto"])
     // en Cajero/a solo aparecen cajeros
-    const opcionesCajero = within(screen.getByLabelText("Cajero/a")).getAllByRole("option").map((o) => o.textContent)
+    const opcionesCajero = within(screen.getByLabelText("Cajero/a"))
+      .getAllByRole("option")
+      .map((o) => o.textContent)
     expect(opcionesCajero).toEqual(["Todos", "Juan"])
 
     await userEvent.selectOptions(screen.getByLabelText("Método de pago"), "pix")
-    expect(falso.consultas).toContainEqual({ tabla: "v_sales_list", metodo: "contains", args: ["payment_methods", ["pix"]] })
+    expect(falso.consultas).toContainEqual({
+      tabla: "v_sales_list",
+      metodo: "contains",
+      args: ["payment_methods", ["pix"]],
+    })
     await userEvent.selectOptions(screen.getByLabelText("Método de pago"), "mixto")
     expect(falso.consultas).toContainEqual({ tabla: "v_sales_list", metodo: "eq", args: ["is_mixed", true] })
     await userEvent.selectOptions(screen.getByLabelText("Cajero/a"), "u1")
@@ -130,7 +208,11 @@ describe("VentasPage", () => {
     await userEvent.selectOptions(screen.getByLabelText("Estado"), "pending")
     expect(falso.consultas).toContainEqual({ tabla: "v_sales_list", metodo: "eq", args: ["status", "pending"] })
     await userEvent.type(screen.getByLabelText("Hasta"), "2026-11-14")
-    expect(falso.consultas).toContainEqual({ tabla: "v_sales_list", metodo: "lt", args: ["created_at_device", "2026-11-15"] })
+    expect(falso.consultas).toContainEqual({
+      tabla: "v_sales_list",
+      metodo: "lt",
+      args: ["created_at_device", "2026-11-15"],
+    })
   })
 
   it("al tocar una venta muestra productos, cantidades y cuanto se pago con cada metodo", async () => {
@@ -153,6 +235,15 @@ describe("VentasPage", () => {
       sale_item_substitutions: [
         { data: [{ sale_item_id: "i1", quantity: 1, substitute_product_name: "Heineken" }], error: null },
       ],
+      sale_taxes: [
+        {
+          data: [
+            { tax_name: "Comision PIX", amount: "60.00" },
+            { tax_name: "Tasa fija", amount: "50.00" },
+          ],
+          error: null,
+        },
+      ],
     })
     render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
     await userEvent.click(await screen.findByRole("button", { name: "Venta C1-000001" }))
@@ -164,6 +255,10 @@ describe("VentasPage", () => {
     expect(within(pagos).getByLabelText("PIX: $2.000,00")).toBeInTheDocument()
     expect(within(pagos).getByLabelText("Efectivo: $3.000,00")).toBeInTheDocument()
     expect(screen.getByText("Se entregó 1 × Heineken en su lugar")).toBeInTheDocument()
+    const imp = screen.getByRole("region", { name: "Impuestos" })
+    expect(within(imp).getByLabelText("Comision PIX: $60,00")).toHaveTextContent("−$60,00")
+    expect(within(imp).getByLabelText("Tasa fija: $50,00")).toBeInTheDocument()
+    expect(within(imp).getByLabelText("Neto: $4.890,00")).toBeInTheDocument()
     expect(screen.getByText(/por Pedro/)).toBeInTheDocument()
     expect(falso.consultas).toContainEqual({ tabla: "sale_items", metodo: "eq", args: ["sale_id", "v1"] })
   })
@@ -179,9 +274,9 @@ describe("VentasPage", () => {
     render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
     await screen.findByRole("button", { name: "Venta C1-000001" })
     expect(screen.getByText("En vivo")).toBeInTheDocument()
-    expect(falso.canales.some((c) => ["sales", "sale_payments", "cash_register_floats"].every((t) => c.tablas.includes(t)))).toBe(
-      true,
-    )
+    expect(
+      falso.canales.some((c) => ["sales", "sale_payments", "cash_register_floats"].every((t) => c.tablas.includes(t))),
+    ).toBe(true)
 
     await act(async () => {
       falso.emitir("sales")

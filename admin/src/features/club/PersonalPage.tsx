@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Pencil } from "lucide-react"
+import { KeyRound, Pencil } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,6 +12,7 @@ import { Campo } from "@/features/clubs/ClubsPage"
 import { Selector } from "@/features/club/Selector"
 import {
   asignarPersonal,
+  cambiarPin,
   crearPersonal,
   editarPersonal,
   ErrorDeAlta,
@@ -27,18 +28,16 @@ import {
   type Persona,
   type Ubicacion,
 } from "@/lib/datos"
-import { validarPersonal, type ErroresPersonal, type RolPersonal } from "@/lib/validaciones"
+import { destinoDeRol, esRolPosnet, etiquetaRol, ETIQUETA_ROL, rolFijo, ROLES_POSNET } from "@/lib/roles"
+import { esPinTrivial, validarPersonal, type ErroresPersonal, type RolPersonal } from "@/lib/validaciones"
 
 type Props = {
   client: SupabaseClient
   clubId: string
 }
 
-const ROLES: Record<string, string> = {
-  club_admin: "Encargado (panel web)",
-  cashier: "Cajero",
-  bartender: "Barra",
-}
+// Roles del posnet que se pueden elegir (alta y edicion).
+const OPCIONES_POSNET = ROLES_POSNET.map((r) => ({ value: r, label: ETIQUETA_ROL[r] }))
 
 type Estado = "activo" | "bloqueado" | "inactivo"
 
@@ -65,6 +64,8 @@ export function PersonalPage({ client, clubId }: Props) {
   const [barras, setBarras] = useState<Ubicacion[]>([])
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([])
   const [editando, setEditando] = useState<Persona | null>(null)
+  const [cambiandoPin, setCambiandoPin] = useState<Persona | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -105,7 +106,7 @@ export function PersonalPage({ client, clubId }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Personal</h1>
-          <p className="text-sm text-muted-foreground">Cajeros, barra y encargados de este club.</p>
+          <p className="text-sm text-muted-foreground">Cajeros, Caja RRPP, barra y encargados de este club.</p>
         </div>
         {!mostrarForm && <Button onClick={() => setMostrarForm(true)}>Nuevo personal</Button>}
       </div>
@@ -125,6 +126,12 @@ export function PersonalPage({ client, clubId }: Props) {
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {aviso && (
+        <Alert role="status">
+          <AlertDescription>{aviso}</AlertDescription>
         </Alert>
       )}
 
@@ -153,13 +160,13 @@ export function PersonalPage({ client, clubId }: Props) {
                 return (
                   <tr key={p.id} className="border-t border-border transition-colors hover:bg-muted/30">
                     <td className="p-3 font-medium">{p.full_name}</td>
-                    <td className="p-3">{ROLES[p.role] ?? p.role}</td>
+                    <td className="p-3">{etiquetaRol(p.role)}</td>
                     <td className="p-3 text-muted-foreground">{p.username ?? p.email ?? "—"}</td>
                     <td
                       className="p-3"
                       aria-label={`${p.full_name} asignado a: ${destinoDe(asignacionDe(p.id)) ?? "nada"}`}
                     >
-                      {p.role === "club_admin" ? (
+                      {destinoDeRol(p.role) === null ? (
                         <span className="text-muted-foreground">—</span>
                       ) : destinoDe(asignacionDe(p.id)) ? (
                         <Badge variant="outline">{destinoDe(asignacionDe(p.id))}</Badge>
@@ -170,7 +177,22 @@ export function PersonalPage({ client, clubId }: Props) {
                     <td className="p-3">
                       <Badge variant={estado.variante}>{estado.texto}</Badge>
                     </td>
-                    <td className="p-2 text-right">
+                    <td className="p-2 text-right whitespace-nowrap">
+                      {esRolPosnet(p.role) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-11 md:size-8"
+                          aria-label={`Cambiar PIN de ${p.full_name}`}
+                          title="Cambiar PIN"
+                          onClick={() => {
+                            setAviso(null)
+                            setCambiandoPin(p)
+                          }}
+                        >
+                          <KeyRound aria-hidden />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -190,6 +212,43 @@ export function PersonalPage({ client, clubId }: Props) {
         </div>
       )}
 
+      <Dialog open={cambiandoPin !== null} onOpenChange={(v) => !v && setCambiandoPin(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cambiar PIN</DialogTitle>
+            <DialogDescription>
+              {cambiandoPin
+                ? `${cambiandoPin.full_name} entra como "${cambiandoPin.username ?? ""}". El PIN actual no se puede ver: se reemplaza por uno nuevo.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {cambiandoPin && (
+            <CambiarPinForm
+              key={cambiandoPin.id}
+              client={client}
+              clubId={clubId}
+              persona={cambiandoPin}
+              onCancelar={() => setCambiandoPin(null)}
+              onCambiado={(desbloqueado) => {
+                const nombre = cambiandoPin.full_name
+                if (desbloqueado) {
+                  setBloqueados((prev) => {
+                    const otro = new Set(prev)
+                    otro.delete(cambiandoPin.id)
+                    return otro
+                  })
+                }
+                setCambiandoPin(null)
+                setAviso(
+                  `PIN de ${nombre} cambiado${desbloqueado ? " y bloqueo levantado" : ""}. ` +
+                    "Un posnet sin conexión acepta el PIN anterior hasta que sincronice.",
+                )
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={editando !== null} onOpenChange={(v) => !v && setEditando(null)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -197,7 +256,9 @@ export function PersonalPage({ client, clubId }: Props) {
             <DialogDescription>
               {editando?.role === "club_admin"
                 ? "Entra al panel web con su email."
-                : `Entra al posnet como "${editando?.username ?? ""}". El usuario no cambia; el PIN se cambia aparte.`}
+                : editando?.role === "cashier_online"
+                  ? "Entra en modo Caja online con su email y contraseña. Cobra con QR de Mercado Pago en la caja asignada."
+                  : `Entra al posnet como "${editando?.username ?? ""}". El usuario no cambia; el PIN se cambia aparte.`}
             </DialogDescription>
           </DialogHeader>
           {editando && (
@@ -249,7 +310,7 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
   const [errores, setErrores] = useState<ErroresPersonal>({})
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const esPosnet = role !== "club_admin"
+  const esPosnet = esRolPosnet(role)
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -291,7 +352,9 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
         <CardDescription>
           {esPosnet
             ? "Entra al posnet con su usuario y PIN. El PIN se guarda cifrado: no se puede volver a ver."
-            : "Entra al panel web con su email y contraseña, y gestiona solo este club."}
+            : role === "cashier_online"
+              ? "Entra en modo Caja online con su email y contraseña y cobra con QR de Mercado Pago. Nunca ve el panel. Asignale una caja después de crearla."
+              : "Entra al panel web con su email y contraseña, y gestiona solo este club."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -306,9 +369,9 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
                 value={role}
                 onChange={(v) => setRole(v as RolPersonal)}
                 opciones={[
-                  { value: "cashier", label: "Cajero" },
-                  { value: "bartender", label: "Barra" },
-                  { value: "club_admin", label: "Encargado (panel web)" },
+                  ...OPCIONES_POSNET,
+                  { value: "cashier_online", label: ETIQUETA_ROL.cashier_online },
+                  { value: "club_admin", label: ETIQUETA_ROL.club_admin },
                 ]}
               />
             </Campo>
@@ -378,10 +441,12 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
 }
 
 // ---------------------------------------------------------------------
-// Editar: nombre, rol (cajero <-> barra), activo y caja o barra asignada.
+// Editar: nombre, rol (cajero, Caja RRPP o barra), activo y caja o barra
+// asignada. Cajero y Caja RRPP trabajan en una caja: pasar de uno al otro
+// conserva la caja (la base no la borra, archivo 24).
 // Los datos de la persona van por Edge Function (admin-update-user); la
 // asignacion, directo a staff_assignments (RLS). Si cambia el rol, la base
-// quita sola la asignacion vieja.
+// quita sola la asignacion vieja si cambia de caja a barra o al reves.
 // ---------------------------------------------------------------------
 type EditarProps = {
   client: SupabaseClient
@@ -408,14 +473,17 @@ function EditarPersonalForm({
   const [fullName, setFullName] = useState(persona.full_name)
   const [role, setRole] = useState(persona.role)
   const [activo, setActivo] = useState(persona.active)
-  const [destino, setDestino] = useState(asignacion?.cash_register_id ?? asignacion?.location_id ?? "")
+  const destinoOriginal = asignacion?.cash_register_id ?? asignacion?.location_id ?? ""
+  const [destino, setDestino] = useState(destinoOriginal)
+  const deCaja = destinoDeRol(role) === "caja"
   const [error, setError] = useState<string | null>(null)
   const [errorNombre, setErrorNombre] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
 
   // Opciones segun el rol elegido: cajas activas o barras activas. Si la
   // actual quedo inactiva, se muestra igual para poder verla o quitarla.
-  const lista = role === "cashier" ? cajas : role === "bartender" ? barras : []
+  const tipo = destinoDeRol(role)
+  const lista = tipo === "caja" ? cajas : tipo === "barra" ? barras : []
   const opciones = lista
     .filter((x) => x.active || x.id === destino)
     .map((x) => ({ value: x.id, label: x.active ? x.name : `${x.name} (inactiva)` }))
@@ -433,7 +501,7 @@ function EditarPersonalForm({
 
     const cambios: CambiosPersonal = {}
     if (nombre !== persona.full_name) cambios.full_name = nombre
-    if (!esEncargado && role !== persona.role) cambios.role = role as "cashier" | "bartender"
+    if (!esEncargado && role !== persona.role && esRolPosnet(role)) cambios.role = role
     if (activo !== persona.active) cambios.active = activo
 
     let actual = persona
@@ -445,8 +513,9 @@ function EditarPersonalForm({
       return
     }
 
-    // Con el rol cambiado, la base ya borro la asignacion vieja.
-    let vigente = cambios.role ? null : asignacion
+    // Si el rol paso de caja a barra (o al reves), la base ya borro la
+    // asignacion vieja; entre cajero y Caja RRPP la conserva.
+    let vigente = cambios.role && destinoDeRol(cambios.role) !== destinoDeRol(persona.role) ? null : asignacion
     const destinoActual = vigente?.cash_register_id ?? vigente?.location_id ?? ""
     try {
       if (!esEncargado && destino !== destinoActual) {
@@ -482,21 +551,27 @@ function EditarPersonalForm({
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Campo id="edit-rol" etiqueta="Rol">
-            <Selector
-              id="edit-rol"
-              value={role}
-              onChange={(v) => {
-                setRole(v)
-                setDestino("")
-              }}
-              opciones={[
-                { value: "cashier", label: "Cajero" },
-                { value: "bartender", label: "Barra" },
-              ]}
-            />
-          </Campo>
-          <Campo id="edit-asignacion" etiqueta={role === "cashier" ? "Caja asignada" : "Barra asignada"}>
+          {rolFijo(persona.role) ? (
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              Rol: <span className="font-medium text-foreground">{etiquetaRol(persona.role)}</span>. Este rol no se
+              cambia.
+            </p>
+          ) : (
+            <Campo id="edit-rol" etiqueta="Rol">
+              <Selector
+                id="edit-rol"
+                value={role}
+                onChange={(v) => {
+                  setRole(v)
+                  // Mismo tipo de destino que el rol guardado: vuelve su caja o
+                  // barra; si no, arranca sin asignar.
+                  setDestino(destinoDeRol(v) === destinoDeRol(persona.role) ? destinoOriginal : "")
+                }}
+                opciones={OPCIONES_POSNET}
+              />
+            </Campo>
+          )}
+          <Campo id="edit-asignacion" etiqueta={deCaja ? "Caja asignada" : "Barra asignada"}>
             <Selector
               id="edit-asignacion"
               value={destino}
@@ -507,7 +582,7 @@ function EditarPersonalForm({
           </Campo>
           {opciones.length === 0 && (
             <p className="text-sm text-muted-foreground sm:col-span-2">
-              No hay {role === "cashier" ? "cajas" : "barras"} activas. Creálas en Cajas/Barras.
+              No hay {deCaja ? "cajas" : "barras"} activas. Creálas en Cajas/Barras.
             </p>
           )}
         </div>
@@ -517,7 +592,11 @@ function EditarPersonalForm({
         <span className="flex flex-col">
           <span className="text-sm font-medium">Activo</span>
           <span className="text-xs text-muted-foreground">
-            {esEncargado ? "Inactivo no entra al panel." : "Inactivo no entra al posnet."}
+            {esEncargado
+              ? "Inactivo no entra al panel."
+              : persona.role === "cashier_online"
+                ? "Inactivo no puede cobrar."
+                : "Inactivo no entra al posnet."}
           </span>
         </span>
         <Switch checked={activo} onCheckedChange={setActivo} aria-label="Activo" />
@@ -534,6 +613,90 @@ function EditarPersonalForm({
         </Button>
         <Button type="submit" disabled={guardando}>
           {guardando ? "Guardando..." : "Guardar cambios"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// Cambiar PIN (admin-reset-pin). Se escribe dos veces para no dejar a
+// alguien afuera por un error de tipeo. El PIN no se guarda en el panel.
+type CambiarPinProps = {
+  client: SupabaseClient
+  clubId: string
+  persona: Persona
+  onCancelar: () => void
+  onCambiado: (desbloqueado: boolean) => void
+}
+
+function CambiarPinForm({ client, clubId, persona, onCancelar, onCambiado }: CambiarPinProps) {
+  const [pin, setPin] = useState("")
+  const [repetido, setRepetido] = useState("")
+  const [errorPin, setErrorPin] = useState<string | null>(null)
+  const [errorRepetido, setErrorRepetido] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setError(null)
+    const ePin = !/^\d{6,8}$/.test(pin)
+      ? "El PIN debe tener entre 6 y 8 dígitos."
+      : esPinTrivial(pin)
+        ? "El PIN es demasiado fácil de adivinar (ej: 123456 o 111111)."
+        : null
+    const eRep = ePin === null && repetido !== pin ? "Los dos PIN no coinciden." : null
+    setErrorPin(ePin)
+    setErrorRepetido(eRep)
+    if (ePin || eRep) return
+    setGuardando(true)
+    try {
+      const r = await cambiarPin(client, clubId, persona.id, pin)
+      onCambiado(r.desbloqueado)
+    } catch (err) {
+      setError(err instanceof ErrorDeAlta ? (err.errores.pin ?? err.message) : "No se pudo cambiar el PIN.")
+    } finally {
+      setPin("")
+      setRepetido("")
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      <Campo id="pin-nuevo" etiqueta="PIN nuevo (6 a 8 dígitos)" error={errorPin ?? undefined}>
+        <Input
+          id="pin-nuevo"
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          maxLength={8}
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+        />
+      </Campo>
+      <Campo id="pin-repetido" etiqueta="Repetir PIN" error={errorRepetido ?? undefined}>
+        <Input
+          id="pin-repetido"
+          type="password"
+          inputMode="numeric"
+          autoComplete="new-password"
+          maxLength={8}
+          value={repetido}
+          onChange={(e) => setRepetido(e.target.value.replace(/\D/g, ""))}
+        />
+      </Campo>
+      {error && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onCancelar}>
+          Cancelar
+        </Button>
+        <Button type="submit" className="h-11 md:h-9" disabled={guardando}>
+          {guardando ? "Guardando…" : "Cambiar PIN"}
         </Button>
       </div>
     </form>

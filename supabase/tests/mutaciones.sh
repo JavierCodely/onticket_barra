@@ -72,8 +72,8 @@ mutate "service_role sin permisos (Edge Functions)" sql/08_seguridad.sql \
 mutate "el panel puede borrar impuestos" sql/08_seguridad.sql \
     "GRANT UPDATE (name, kind, percentage, fixed_amount, active)\n    ON public.taxes TO authenticated;" \
     "GRANT UPDATE (name, kind, percentage, fixed_amount, active)\n    ON public.taxes TO authenticated;\nGRANT DELETE ON public.taxes TO authenticated;\nCREATE POLICY taxes_delete ON public.taxes FOR DELETE TO authenticated USING (true);"
-# (las vistas de finanzas las reemplaza el archivo 18: se mutan ahi)
-mutate "vista que saltea RLS" sql/18_promociones.sql \
+# (las vistas de finanzas las reemplaza el archivo 24: se mutan ahi)
+mutate "vista que saltea RLS" sql/24_caja_rrpp.sql \
     "CREATE OR REPLACE VIEW public.v_club_daily_stats\nWITH (security_invoker = true) AS" \
     "CREATE OR REPLACE VIEW public.v_club_daily_stats AS"
 mutate "funcion sin search_path" sql/01_base_clubs_usuarios.sql \
@@ -99,7 +99,7 @@ mutate "alerta de stock que no se cierra" sql/06_reglas_de_negocio.sql \
 mutate "reversa de stock a la ubicacion actual de la caja" sql/17_combos.sql \
     "SELECT m.location_id INTO v_sale_location\n      FROM public.inventory_movements m\n     WHERE m.sale_item_id = NEW.sale_item_id\n       AND m.product_id = NEW.original_product_id\n       AND m.movement_type = 'sale';" \
     "SELECT cr.inventory_location_id INTO v_sale_location FROM public.sales s JOIN public.cash_registers cr ON cr.id = s.cash_register_id WHERE s.id = NEW.sale_id;"
-mutate "se puede sustituir mas de lo vendido" sql/17_combos.sql \
+mutate "se puede sustituir mas de lo vendido" sql/27_controles_posnet.sql \
     "IF v_replaced + NEW.quantity > v_limit THEN" "IF false THEN"
 mutate "retiro duplicado cuenta como valido" sql/06_reglas_de_negocio.sql \
     "           AND NOT e.is_duplicate\n    );" "           AND false\n    );"
@@ -115,13 +115,32 @@ mutate "metodo de pago inactivo en la vista previa" sql/11_metodos_de_pago.sql \
     "         WHERE pm.active\n           AND p_club_id" "         WHERE p_club_id"
 mutate "impuesto con un metodo de pago inactivo" sql/11_metodos_de_pago.sql \
     "                WHERE pm.code = NEW.method AND NOT pm.active) THEN" "                WHERE false) THEN"
-mutate "margen neto sin restar impuestos" sql/18_promociones.sql \
+mutate "margen neto sin restar impuestos" sql/24_caja_rrpp.sql \
     "si.line_total - calc.cost_effective - calc.tax_total         AS net_margin" \
     "si.line_total - calc.cost_effective                          AS net_margin"
-mutate "impuesto mal calculado no se detecta" sql/07_reportes.sql \
+mutate "impuesto mal calculado no se detecta" sql/23_impuestos_por_venta.sql \
     "WHERE ABS(t.amount - expected.amount) > 0.01" "WHERE false"
-mutate "jornada = dia calendario" sql/18_promociones.sql \
+mutate "jornada = dia calendario" sql/24_caja_rrpp.sql \
+    "- make_interval(hours => c.business_day_start_hour))::date AS business_day,\n    si.product_id" \
+    "- make_interval(hours => 0))::date AS business_day,\n    si.product_id"
+mutate "jornada de los impuestos = dia calendario" sql/23_impuestos_por_venta.sql \
     "make_interval(hours => c.business_day_start_hour)" "make_interval(hours => 0)"
+
+# ---- Impuestos una vez por carrito (archivo 23) ------------------------
+mutate "impuesto fijo por unidad no se detecta" sql/23_impuestos_por_venta.sql \
+    "ELSE t.fixed_amount * t.taxable_ratio" \
+    "ELSE t.fixed_amount * (SELECT SUM(si.quantity) FROM public.sale_items si WHERE si.sale_id = t.sale_id) * t.taxable_ratio"
+mutate "impuestos de la jornada sin contar" sql/24_caja_rrpp.sql \
+    "    COALESCE(t.amount, 0)                    AS taxes," "    0::numeric                               AS taxes,"
+mutate "venta sin noche suma a una noche" sql/23_impuestos_por_venta.sql \
+    "JOIN public.club_nights n ON n.id = d.night_id AND n.club_id = d.club_id" \
+    "JOIN public.club_nights n ON n.club_id = d.club_id"
+mutate "impuestos de ventas de otro club visibles" sql/23_impuestos_por_venta.sql \
+    "    USING (club_id IN (SELECT private.visible_club_ids()));" "    USING (true);"
+mutate "impuestos de ventas modificables" sql/23_impuestos_por_venta.sql \
+    "CREATE TRIGGER trg_sale_taxes_append_only\n    BEFORE UPDATE OR DELETE ON public.sale_taxes\n    FOR EACH ROW EXECUTE FUNCTION private.forbid_update_delete();" ""
+mutate "mismo impuesto dos veces en un carrito" sql/23_impuestos_por_venta.sql \
+    "    CONSTRAINT sale_taxes_one_per_sale   UNIQUE (sale_id, tax_id)," ""
 
 # ---- Noche, cambio y ventas ------------------------------------------
 mutate "dos noches abiertas en un club" sql/12_noches_y_cambio.sql \
@@ -134,10 +153,10 @@ mutate "parar no cierra las cajas" sql/12_noches_y_cambio.sql \
     "         WHERE false;"
 mutate "cambio cargado con la noche cerrada" sql/12_noches_y_cambio.sql \
     "                      AND n.ended_at IS NULL) THEN" "                      ) THEN"
-mutate "efectivo esperado sin el cambio" sql/12_noches_y_cambio.sql \
+mutate "efectivo esperado sin el cambio" sql/30_caja_online_stock.sql \
     "COALESCE(f.opening_float, 0) + COALESCE(f.added_float, 0) + COALESCE(pay.cash_sales, 0) AS expected_cash" \
     "COALESCE(pay.cash_sales, 0) AS expected_cash"
-mutate "venta despues de parar no se marca" sql/12_noches_y_cambio.sql \
+mutate "venta despues de parar no se marca" sql/24_caja_rrpp.sql \
     "COALESCE(s.created_at_device > n.ended_at, false)" "false"
 mutate "ventas sin tiempo real" sql/12_noches_y_cambio.sql \
     "ARRAY['sales', 'sale_payments', 'club_nights', 'cash_register_floats'] LOOP" \
@@ -162,12 +181,12 @@ mutate "image_url a cualquier sitio" sql/14_fotos_productos.sql \
     "    OR true"
 
 # ---- Asignacion de personal ------------------------------------------
-mutate "cajero asignado a una barra" sql/15_asignaciones_personal.sql \
+mutate "cajero asignado a una barra" sql/29_caja_online.sql \
     "        IF NEW.cash_register_id IS NULL THEN\n            RAISE EXCEPTION 'A un cajero se le asigna una caja' USING ERRCODE = 'check_violation';\n        END IF;" ""
 mutate "asignaciones de otro club visibles" sql/15_asignaciones_personal.sql \
     "    FOR SELECT TO authenticated USING (club_id IN (SELECT private.visible_club_ids()));" \
     "    FOR SELECT TO authenticated USING (true);"
-mutate "cambio de rol mantiene la asignacion" sql/15_asignaciones_personal.sql \
+mutate "cambio de rol mantiene la asignacion" sql/24_caja_rrpp.sql \
     "        DELETE FROM public.staff_assignments a WHERE a.user_id = NEW.id AND a.club_id = NEW.club_id;" ""
 
 # ---- Precio por barra ------------------------------------------------
@@ -193,7 +212,7 @@ mutate "combo con stock propio" sql/17_combos.sql \
 mutate "combo vendido no descuenta sus productos" sql/17_combos.sql \
     "        SELECT NEW.club_id, v_location, c.product_id, 'sale', -(NEW.quantity * c.quantity), NEW.id, v_at" \
     "        SELECT NEW.club_id, v_location, c.product_id, 'sale', -c.quantity, NEW.id, v_at"
-mutate "sustituir en un combo sin decir que producto" sql/17_combos.sql \
+mutate "sustituir en un combo sin decir que producto" sql/27_controles_posnet.sql \
     "        IF NEW.component_product_id IS NULL THEN\n            RAISE EXCEPTION 'En un combo hay que indicar que producto se sustituye'\n                USING ERRCODE = 'check_violation';\n        END IF;" ""
 mutate "productos de combos de otro club visibles" sql/17_combos.sql \
     "CREATE POLICY combo_items_select ON public.combo_items\n    FOR SELECT TO authenticated USING (club_id IN (SELECT private.visible_club_ids()));" \
@@ -208,11 +227,11 @@ mutate "condiciones de una promocion modificables" sql/18_promociones.sql \
 mutate "promocion limitada a un deposito" sql/18_promociones.sql \
     "                      AND l.kind = 'bar' AND l.deleted_at IS NULL) THEN\n        RAISE EXCEPTION 'Una promocion solo" \
     "                      AND l.deleted_at IS NULL) THEN\n        RAISE EXCEPTION 'Una promocion solo"
-mutate "descuento mayor que la linea" sql/18_promociones.sql \
+mutate "descuento mayor que la linea" sql/24_caja_rrpp.sql \
     "        AND discount_amount <= quantity * unit_price\n" ""
 mutate "linea cobrada sin restar el descuento" sql/18_promociones.sql \
     "CHECK (line_total = quantity * unit_price - discount_amount)" "CHECK (line_total = quantity * unit_price - discount_amount OR true)"
-mutate "descuento de promocion contado como sustitucion" sql/18_promociones.sql \
+mutate "descuento de promocion contado como sustitucion" sql/24_caja_rrpp.sql \
     "calc.list_value_delivered - si.quantity * si.unit_price      AS substitution_discount" \
     "calc.list_value_delivered - si.line_total                    AS substitution_discount"
 mutate "2x1 que regala de mas" sql/18_promociones.sql \
@@ -260,7 +279,7 @@ mutate "paleta de otro club visible" sql/20_configuracion_club.sql     "FOR SELE
 mutate "panel cambia el club de la configuracion" sql/20_configuracion_club.sql     "GRANT UPDATE (palette) ON public.club_settings" "GRANT UPDATE (palette, club_id) ON public.club_settings"
 mutate "club nuevo sin configuracion" sql/20_configuracion_club.sql     "    INSERT INTO public.club_settings (club_id) VALUES (NEW.id)
     ON CONFLICT (club_id) DO NOTHING;" "    NULL;"
-mutate "cambio de paleta sin auditar" sql/20_configuracion_club.sql     "    IF NEW.palette IS NOT DISTINCT FROM OLD.palette THEN" "    IF true THEN"
+mutate "cambio de paleta sin auditar" sql/24_caja_rrpp.sql     "    IF NEW.palette IS DISTINCT FROM OLD.palette THEN" "    IF false THEN"
 mutate "paletas nuevas rechazadas" sql/21_mas_paletas.sql     "     'rojo', 'naranja'," "     'naranja',"
 mutate "paleta sin control de valores" sql/21_mas_paletas.sql     "CHECK (palette IN" "CHECK (true OR palette IN"
 
@@ -269,9 +288,297 @@ mutate "caja con una sola unidad" sql/22_unidades_por_caja.sql     "BETWEEN 2 AN
 mutate "combo que viene por caja" sql/22_unidades_por_caja.sql     "CHECK (units_per_box IS NULL OR kind = 'product')" "CHECK (true)"
 mutate "panel no puede editar unidades por caja" sql/22_unidades_por_caja.sql     "GRANT UPDATE (units_per_box) ON public.products TO authenticated;" ""
 
+# ---- CajaRRPP (24) -------------------------------------------------------
+mutate "cajaRRPP sin PIN" sql/29_caja_online.sql \
+    "(role IN ('cashier', 'cashier_rrpp', 'bartender') AND username IS NOT NULL AND pin_hash IS NOT NULL)" \
+    "(role IN ('cashier', 'bartender') AND username IS NOT NULL AND pin_hash IS NOT NULL) OR role = 'cashier_rrpp'"
+mutate "cajaRRPP no se asigna a una caja" sql/29_caja_online.sql \
+    "    IF v_role IN ('cashier', 'cashier_rrpp', 'cashier_online') THEN" "    IF v_role IN ('cashier', 'cashier_online') THEN"
+mutate "cajero a cajaRRPP pierde la caja" sql/24_caja_rrpp.sql \
+    "    IF v_new_target IS NULL OR v_new_target IS DISTINCT FROM v_old_target THEN" \
+    "    IF NEW.role IS DISTINCT FROM OLD.role THEN"
+mutate "is_rrpp lo decide el posnet" sql/24_caja_rrpp.sql \
+    "CREATE TRIGGER trg_sales_stamp_rrpp\n    BEFORE INSERT ON public.sales\n    FOR EACH ROW EXECUTE FUNCTION private.sale_stamp_rrpp();" ""
+mutate "descuento RRPP sin motivo" sql/24_caja_rrpp.sql \
+    "(rrpp_kind IS NULL) = (rrpp_reason IS NULL)" "true"
+mutate "promocion y RRPP en la misma linea" sql/24_caja_rrpp.sql \
+    "        AND NOT (promotion_id IS NOT NULL AND rrpp_kind IS NOT NULL)\n" ""
+mutate "free que cobra algo" sql/24_caja_rrpp.sql \
+    "AND rrpp_value IS NULL AND discount_amount = quantity * unit_price" "AND rrpp_value IS NULL"
+mutate "RRPP bajo costo no se marca" sql/24_caja_rrpp.sql \
+    "AND si.line_total < si.quantity * si.unit_cost" "AND false"
+mutate "RRPP con monto mal calculado no se marca" sql/24_caja_rrpp.sql \
+    "SELECT 2 WHERE ABS(si.discount_amount - e.amount) > 0.01" "SELECT 2 WHERE false"
+mutate "RRPP de un cajero comun no se marca" sql/24_caja_rrpp.sql \
+    "SELECT 3 WHERE NOT s.is_rrpp" "SELECT 3 WHERE false"
+mutate "impuestos en venta RRPP no se marcan" sql/24_caja_rrpp.sql \
+    "     WHERE s.is_rrpp\n       AND tx.amount IS NOT NULL" "     WHERE false\n       AND tx.amount IS NOT NULL"
+mutate "venta comun sin impuestos no se marca" sql/24_caja_rrpp.sql \
+    "     WHERE NOT s.is_rrpp\n       AND pay.amount IS NOT NULL" "     WHERE false\n       AND pay.amount IS NOT NULL"
+mutate "historia anterior al impuesto marcada sin impuestos" sql/24_caja_rrpp.sql \
+    "AND tx.created_at <= s.received_at" "AND true"
+mutate "venta con impuestos marcada sin impuestos" sql/24_caja_rrpp.sql \
+    "       AND NOT EXISTS (SELECT 1 FROM public.sale_taxes st" "       AND true OR NOT EXISTS (SELECT 1 FROM public.sale_taxes st"
+mutate "venta RRPP de cajero inactivo no se marca" sql/24_caja_rrpp.sql \
+    "AND (NOT cu.active OR cu.deleted_at IS NOT NULL)" "AND false"
+mutate "venta RRPP de cajero borrado no se marca" sql/24_caja_rrpp.sql \
+    "AND (NOT cu.active OR cu.deleted_at IS NOT NULL)" "AND (NOT cu.active)"
+mutate "tope RRPP ignorado" sql/24_caja_rrpp.sql \
+    "COALESCE(t.discount_amount + t.free_cost > cs.rrpp_night_limit, false) AS limit_exceeded" "false AS limit_exceeded"
+mutate "tope RRPP sin el costo de los frees" sql/24_caja_rrpp.sql \
+    "COALESCE(t.discount_amount + t.free_cost > cs.rrpp_night_limit, false) AS limit_exceeded" \
+    "COALESCE(t.discount_amount > cs.rrpp_night_limit, false) AS limit_exceeded"
+mutate "tope RRPP cuenta ventas de cajeros comunes" sql/24_caja_rrpp.sql \
+    "     WHERE s.is_rrpp\n       AND s.night_id IS NOT NULL" "     WHERE s.night_id IS NOT NULL"
+mutate "tope RRPP negativo" sql/24_caja_rrpp.sql \
+    "CHECK (rrpp_night_limit IS NULL OR rrpp_night_limit >= 0)" "CHECK (true)"
+mutate "panel no puede cambiar el tope RRPP" sql/24_caja_rrpp.sql \
+    "GRANT UPDATE (rrpp_night_limit) ON public.club_settings TO authenticated;" ""
+mutate "cambio de tope RRPP sin auditar" sql/24_caja_rrpp.sql \
+    "    IF NEW.rrpp_night_limit IS DISTINCT FROM OLD.rrpp_night_limit THEN" "    IF false THEN"
+mutate "free sin costo en el reporte" sql/24_caja_rrpp.sql \
+    "(CASE WHEN si.rrpp_kind = 'free' THEN si.quantity * si.unit_cost ELSE 0 END)::numeric(12,2) AS rrpp_free_cost" \
+    "0::numeric(12,2) AS rrpp_free_cost"
+mutate "descuento RRPP contado como promocion" sql/24_caja_rrpp.sql \
+    "(CASE WHEN si.promotion_id IS NOT NULL THEN si.discount_amount ELSE 0 END)::numeric(12,2) AS promotion_discount" \
+    "si.discount_amount AS promotion_discount"
+mutate "venta RRPP no marcada en la lista" sql/24_caja_rrpp.sql \
+    "       s.is_rrpp\n  FROM public.sales s" "       false AS is_rrpp\n  FROM public.sales s"
+mutate "reporte RRPP de otro club visible" sql/24_caja_rrpp.sql \
+    "CREATE VIEW public.v_rrpp_night_totals\nWITH (security_invoker = true) AS" "CREATE VIEW public.v_rrpp_night_totals AS"
+mutate "reportes RRPP abiertos a anon" sql/24_caja_rrpp.sql \
+    "GRANT SELECT ON public.v_rrpp_night_totals, public.v_rrpp_daily_totals, public.v_rrpp_issues\n    TO authenticated, service_role;" \
+    "GRANT SELECT ON public.v_rrpp_night_totals, public.v_rrpp_daily_totals, public.v_rrpp_issues\n    TO authenticated, service_role, anon;"
+
 # ---- PowerSync -------------------------------------------------------
 mutate "publicacion con tablas internas" sql/09_powersync.sql \
     "    public.sync_errors;" "    public.sync_errors,\n    public.audit_log;"
+
+# ---- Retiros de barra y llaves del QR (25) -----------------------------
+F25=sql/25_barra_retiros.sql
+mutate "retiro de venta sin conexion nunca se aplica" $F25 \
+    "CREATE TRIGGER trg_sales_apply_waiting_redemptions\n    AFTER INSERT ON public.sales" \
+    "CREATE TRIGGER trg_sales_apply_waiting_redemptions\n    AFTER INSERT ON public.club_nights"
+mutate "retiro de venta sincronizada no marca Retirado" $F25 \
+    "    IF EXISTS (SELECT 1 FROM public.sales s WHERE s.id = NEW.sale_id" \
+    "    IF false AND EXISTS (SELECT 1 FROM public.sales s WHERE s.id = NEW.sale_id"
+mutate "retiros sin conexion por hora del aparato y no de llegada" $F25 \
+    "ORDER BY b.received_at, b.occurred_at, b.id" "ORDER BY b.occurred_at, b.id"
+mutate "received_at del retiro lo elige quien sube" $F25 \
+    "    NEW.received_at := clock_timestamp();" ""
+mutate "retiro en un deposito" $F25 \
+    "AND l.club_id = NEW.club_id AND l.kind = 'bar') THEN" "AND l.club_id = NEW.club_id) THEN"
+mutate "retiros sin candado de solo agregar" $F25 \
+    "CREATE TRIGGER trg_bar_redemptions_append_only\n    BEFORE UPDATE OR DELETE ON public.bar_redemptions\n    FOR EACH ROW EXECUTE FUNCTION private.forbid_update_delete();" \
+    ""
+mutate "panel puede escribir retiros y llaves" $F25 \
+    "GRANT SELECT ON public.bar_redemptions, public.qr_keys TO authenticated;" \
+    "GRANT SELECT, INSERT, UPDATE ON public.bar_redemptions, public.qr_keys TO authenticated;\nCREATE POLICY t_ins ON public.bar_redemptions FOR INSERT TO authenticated WITH CHECK (true);\nCREATE POLICY t_ins ON public.qr_keys FOR ALL TO authenticated USING (true) WITH CHECK (true);"
+mutate "retiros de otro club visibles" $F25 \
+    "CREATE OR REPLACE VIEW public.v_bar_redemptions\nWITH (security_invoker = true) AS" \
+    "CREATE OR REPLACE VIEW public.v_bar_redemptions AS"
+mutate "control sin venta que no llega" $F25 \
+    "FROM base WHERE found_sale_id IS NULL" "FROM base WHERE false"
+mutate "control sin total distinto" $F25 \
+    "found_sale_id IS NOT NULL AND sale_total <> qr_total" "false"
+mutate "control sin doble escaneo" $F25 \
+    "FROM base WHERE is_duplicate" "FROM base WHERE false"
+mutate "control acepta a cualquiera como barra" $F25 \
+    "scanner_role IS DISTINCT FROM 'bartender'" "scanner_role IS DISTINCT FROM scanner_role"
+mutate "llave de cifrado aceptada como firma" $F25 \
+    "\n                                           AND k.purpose = 'register_signing'" ""
+mutate "dos llaves vigentes por caja" $F25 \
+    "CREATE UNIQUE INDEX uq_qr_keys_active_register" "CREATE INDEX uq_qr_keys_active_register"
+mutate "llave retirada vuelve a usarse" $F25 \
+    "IF NOT OLD.active AND NEW.active THEN" "IF false THEN"
+mutate "llave privada o texto libre en qr_keys" $F25 \
+    "public_key ~ '^[A-Za-z0-9_-]{43}\$'" "public_key <> ''"
+
+# ---- Llaves del QR en Vault e intentos de PIN (26) ---------------------
+F26=sql/26_llaves_qr_y_login_posnet.sql
+mutate "la barra recibe tambien las llaves de firma" $F26 \
+    "JOIN public.qr_keys k ON k.club_id = p_club_id AND k.purpose = 'bar_encryption'" \
+    "JOIN public.qr_keys k ON k.club_id = p_club_id AND k.purpose IN ('bar_encryption', 'register_signing')"
+mutate "el cajero recibe la llave de otra caja" $F26 \
+    "AND k.cash_register_id = a.cash_register_id AND k.active" "AND k.active"
+mutate "llave de barra retirada hace dias se sigue entregando" $F26 \
+    "AND (k.active OR k.retired_at > now() - interval '48 hours')" ""
+mutate "persona inactiva recibe llaves" $F26 \
+    "AND u.active AND u.deleted_at IS NULL" "AND u.deleted_at IS NULL"
+mutate "sin rotar crea otra llave" $F26 \
+    "IF v_existing IS NOT NULL AND NOT p_rotate THEN" "IF false THEN"
+mutate "la llave privada queda en la auditoria" $F26 \
+    "'public_key', p_public_key, 'replaces', v_existing" "'public_key', p_public_key, 'private_key', p_private_key, 'replaces', v_existing"
+mutate "bloqueo recien a los 50 fallos" $F26 \
+    "c_max_fallos CONSTANT integer  := 5;" "c_max_fallos CONSTANT integer  := 50;"
+mutate "un acierto no limpia los fallos" $F26 \
+    "           SET failed_attempts = 0\n         WHERE id = p_user_id AND (locked_until" \
+    "           SET locked_until = locked_until\n         WHERE id = p_user_id AND (locked_until"
+mutate "un acierto levanta un bloqueo puesto por otro pedido" $F26 \
+    "         WHERE id = p_user_id AND (locked_until IS NULL OR locked_until <= now());\n        RETURN NULL;" \
+    "         WHERE id = p_user_id;\n        UPDATE public.users SET locked_until = NULL WHERE id = p_user_id;\n        RETURN NULL;"
+mutate "pedidos simultaneos: la reserva no mira el bloqueo" $F26 \
+    "     WHERE u.id = p_user_id AND (u.locked_until IS NULL OR u.locked_until <= now())\n    RETURNING u.club_id, u.failed_attempts INTO v_club, v_fallos;" \
+    "     WHERE u.id = p_user_id\n    RETURNING u.club_id, u.failed_attempts INTO v_club, v_fallos;"
+mutate "pedidos simultaneos: el sexto no bloquea" $F26 \
+    "    IF v_fallos > c_max_fallos THEN" "    IF false THEN"
+mutate "caja desactivada conserva su llave" $F26 \
+    "         WHERE q.club_id = NEW.club_id AND q.cash_register_id = NEW.id AND q.active" \
+    "         WHERE false"
+mutate "el panel ejecuta las funciones del login" $F26 \
+    "GRANT EXECUTE ON FUNCTION private.pos_login_attempt(uuid, boolean)                            TO service_role;" \
+    "GRANT EXECUTE ON FUNCTION private.pos_login_attempt(uuid, boolean)                            TO service_role, authenticated;"
+
+# ---- Retiros de barra: controles de la revision de seguridad (25) ------
+mutate "llave de otra caja sin marcar" sql/25_barra_retiros.sql \
+    "  FROM base WHERE found_key_id IS NOT NULL AND key_cash_register_id IS DISTINCT FROM qr_cash_register_id" \
+    "  FROM base WHERE false"
+mutate "evento de otra venta da estado al retiro" sql/25_barra_retiros.sql \
+    "LEFT JOIN public.sale_status_events e ON e.id = b.id AND e.club_id = b.club_id AND e.sale_id = b.sale_id;" \
+    "LEFT JOIN public.sale_status_events e ON e.id = b.id AND e.club_id = b.club_id;"
+mutate "venta presente sin aplicar sin marcar" sql/25_barra_retiros.sql \
+    "  FROM base WHERE found_sale_id IS NOT NULL AND event_id IS NULL;" "  FROM base WHERE false;"
+
+# ---- Controles de lo que sube el posnet (27) -----------------------------
+F27=sql/27_controles_posnet.sql
+mutate "caja distinta a la del token sin marcar" $F27 \
+    " WHERE s.token_cash_register_id IS NOT NULL AND s.cash_register_id <> s.token_cash_register_id" " WHERE false"
+mutate "venta de un turno de otra caja sin marcar" $F27 \
+    " WHERE sh.cash_register_id <> s.cash_register_id" " WHERE false"
+mutate "turno de otra caja sin marcar" $F27 \
+    " WHERE sh.token_cash_register_id IS NOT NULL AND sh.cash_register_id <> sh.token_cash_register_id" " WHERE false"
+mutate "costo falso sin marcar" $F27 \
+    " WHERE si.catalog_unit_cost IS NOT NULL AND si.unit_cost <> si.catalog_unit_cost;" " WHERE false;"
+mutate "el costo del catalogo lo decide quien inserta" $F27 \
+    "    NEW.catalog_unit_cost := (SELECT p.cost" \
+    "    IF NEW.catalog_unit_cost IS NOT NULL THEN RETURN NEW; END IF;\n    NEW.catalog_unit_cost := (SELECT p.cost"
+mutate "sustitucion: el costo del entregado lo dice la barra" $F27 \
+    "        NEW.substitute_unit_cost    := v_sub.cost;" ""
+mutate "sustitucion: sin precio de barra" $F27 \
+    "SELECT p.name, p.cost, COALESCE(lp.price, p.price) AS price INTO v_sub" "SELECT p.name, p.cost, p.price AS price INTO v_sub"
+
+F28=sql/28_recargas_barra.sql
+mutate "recarga desde la barra sin mover el stock" $F28 \
+    "    INSERT INTO public.inventory_movements\n        (club_id, location_id, product_id, movement_type, quantity, note," \
+    "    RETURN NULL;\n    INSERT INTO public.inventory_movements\n        (club_id, location_id, product_id, movement_type, quantity, note,"
+mutate "recarga desde la barra sin firmar por el bartender" $F28 \
+    "         'user', NEW.user_id, NEW.occurred_at, NEW.id),\n" "         NULL, NULL, NEW.occurred_at, NEW.id),\n"
+mutate "devolucion que mueve al reves" $F28 \
+    "        v_desde := NEW.location_id; v_hacia := NEW.storage_location_id;" \
+    "        v_desde := NEW.storage_location_id; v_hacia := NEW.location_id;"
+mutate "recarga en algo que no es una barra" $F28 \
+    "WHERE l.id = NEW.location_id AND l.club_id = NEW.club_id AND l.kind = 'bar') THEN" \
+    "WHERE l.id = NEW.location_id AND l.club_id = NEW.club_id) THEN"
+mutate "recarga de un combo" $F28 \
+    "WHERE p.id = NEW.product_id AND p.club_id = NEW.club_id AND p.kind = 'combo') THEN" "WHERE false) THEN"
+mutate "el saldo del origen lo decide el aparato" $F28 \
+    "    NEW.source_balance := COALESCE(" \
+    "    IF NEW.source_balance IS NOT NULL THEN RETURN NEW; END IF;\n    NEW.source_balance := COALESCE("
+mutate "deposito insuficiente sin marcar" $F28 " WHERE t.source_balance < t.quantity" " WHERE false"
+mutate "recarga fuera de noche sin marcar" $F28 " WHERE t.night_id IS NULL;" " WHERE false;"
+mutate "la noche del escaneo la decide el aparato" $F28 \
+    "    -- Siempre lo pone la base: lo que mande quien inserta se ignora.\n    NEW.night_id :=" \
+    "    IF NEW.night_id IS NOT NULL THEN RETURN NEW; END IF;\n    NEW.night_id :="
+mutate "la recarga queda en una noche que no es la abierta" $F28 \
+    "                      ORDER BY n.started_at DESC LIMIT 1);\n\n    v_origen" \
+    "                      ORDER BY n.started_at DESC LIMIT 1);\n    NEW.night_id := 'f0000000-0000-0000-0000-000000000001';\n\n    v_origen"
+mutate "recargas de barra que se pueden modificar" $F28 \
+    "    BEFORE UPDATE OR DELETE ON public.bar_stock_transfers\n    FOR EACH ROW" \
+    "    AFTER INSERT ON public.bar_stock_transfers\n    FOR EACH ROW WHEN (false)"
+mutate "el panel inserta recargas de barra" $F28 \
+    "GRANT SELECT ON public.bar_stock_transfers TO authenticated;" \
+    "GRANT SELECT, INSERT ON public.bar_stock_transfers TO authenticated;\nCREATE POLICY bar_stock_transfers_insert ON public.bar_stock_transfers FOR INSERT TO authenticated WITH CHECK (true);"
+
+# ---- Caja online con Mercado Pago (archivo 29) ------------------------
+F29=sql/29_caja_online.sql
+mutate "caja online con PIN" $F29 \
+    "(role = 'cashier_online' AND email IS NOT NULL AND username IS NULL AND pin_hash IS NULL)" \
+    "(role = 'cashier_online' AND email IS NOT NULL)"
+mutate "el rol de la caja online cambia" $F29 \
+    "    IF (OLD.role = 'cashier_online') <> (NEW.role = 'cashier_online') THEN" "    IF false THEN"
+mutate "caja online inactiva cobra" $F29 \
+    "       AND u.active\n       AND u.deleted_at IS NULL;\n\$\$;" "       AND u.deleted_at IS NULL;\n\$\$;"
+mutate "los secretos de la cuenta vieja quedan en Vault" $F29 \
+    "        UPDATE public.mp_accounts SET active = false, retired_at = now() WHERE id = v_old;\n        DELETE FROM vault.secrets s\n         WHERE s.name IN ('onticket_mp_token:' || v_old::text, 'onticket_mp_webhook:' || v_old::text);\n    END IF;\n\n    INSERT" \
+    "        UPDATE public.mp_accounts SET active = false, retired_at = now() WHERE id = v_old;\n    END IF;\n\n    INSERT"
+mutate "el Access Token en la auditoria" $F29 \
+    "                               'live_mode', p_live_mode, 'replaces', v_old));" \
+    "                               'live_mode', p_live_mode, 'replaces', v_old, 'token', p_access_token));"
+mutate "token de prueba guardado como produccion" $F29 \
+    "    IF p_live_mode AND p_access_token LIKE 'TEST-%' THEN" "    IF false THEN"
+mutate "la cuenta de Mercado Pago se modifica" $F29 \
+    "    IF NOT OLD.active OR NEW.active\n       OR" "    IF false\n       AND"
+mutate "el panel lee las credenciales de Mercado Pago" $F29 \
+    "GRANT EXECUTE ON FUNCTION private.mp_credentials_for(uuid) TO service_role;" \
+    "GRANT EXECUTE ON FUNCTION private.mp_credentials_for(uuid) TO service_role, authenticated;"
+mutate "la caja online cobra el precio general y no el de su barra" $F29 \
+    "p.cost, COALESCE(plp.price, p.price) AS unit_price" "p.cost, p.price AS unit_price"
+mutate "la caja online no aplica promociones" $F29 "         WHERE x.discount > 0\n" "         WHERE false\n"
+mutate "promocion de otra barra en la caja online" $F29 \
+    "               AND (NOT EXISTS (SELECT 1 FROM public.promotion_locations pl WHERE pl.promotion_id = pm.id)" \
+    "               AND (true"
+mutate "la caja online vende un producto inactivo" $F29 \
+    "ON p.id = q.product_id AND p.club_id = p_club_id AND p.active AND p.deleted_at IS NULL" \
+    "ON p.id = q.product_id AND p.club_id = p_club_id AND p.deleted_at IS NULL"
+mutate "impuesto de la caja online sin proporcion" $F29 \
+    "ELSE 0 END) / p_total, 1), 6)" "ELSE 0 END) / p_total * 0 + 1, 1), 6)"
+mutate "la caja online vende sin noche" $F29 \
+    "    IF v_night IS NULL THEN\n        RAISE EXCEPTION 'No hay una noche iniciada" \
+    "    IF false THEN\n        RAISE EXCEPTION 'No hay una noche iniciada"
+mutate "otra caja online reusa un cobro ajeno" $F29 \
+    "        IF ch.club_id <> who.club_id OR ch.cashier_user_id <> who.user_id THEN" "        IF false THEN"
+mutate "dos cobros pendientes en la misma caja" $F29 \
+    "    IF EXISTS (SELECT 1 FROM public.online_charges c\n                WHERE c.cash_register_id = who.cash_register_id AND c.status = 'pending') THEN" "    IF false THEN"
+mutate "cobro con Mercado Pago sin caja de Mercado Pago" $F29 \
+    "        IF who.mp_external_pos_id IS NULL THEN" "        IF false THEN"
+mutate "un monto distinto crea la venta" $F29 \
+    "        IF p_paid_amount IS DISTINCT FROM ch.mp_amount THEN" "        IF false THEN"
+mutate "una orden ajena se aplica al cobro" $F29 \
+    "    IF ch.mp_order_id IS NOT NULL AND ch.mp_order_id <> p_mp_order_id THEN\n        RAISE EXCEPTION 'La orden no es la del cobro'" \
+    "    IF false THEN\n        RAISE EXCEPTION 'La orden no es la del cobro'"
+mutate "el cobro de otro club se aplica" $F29 \
+    "    SELECT * INTO ch FROM public.online_charges c WHERE c.id = p_id AND c.club_id = p_club_id FOR UPDATE;\n    IF ch.id IS NULL THEN\n        RAISE EXCEPTION 'El cobro no existe en este club'" \
+    "    SELECT * INTO ch FROM public.online_charges c WHERE c.id = p_id FOR UPDATE;\n    IF ch.id IS NULL THEN\n        RAISE EXCEPTION 'El cobro no existe en este club'"
+mutate "pago tardio sin marcar" $F29 "late_payment = (c.status <> 'pending')" "late_payment = false"
+mutate "pago tardio que se pierde" $F29 \
+    "            OR (OLD.status IN ('canceled', 'expired') AND NEW.status = 'approved')) THEN" ") THEN"
+mutate "la venta de la caja online no queda entregada" $F29 \
+    "    INSERT INTO public.sale_status_events (id, club_id, sale_id, event_type, scanned_by_user_id, occurred_at)\n    VALUES (ch.id, ch.club_id, ch.id, 'delivered', ch.cashier_user_id, now());" ""
+mutate "la venta de la caja online sin impuestos" $F29 \
+    "    FOR t IN SELECT * FROM jsonb_array_elements(ch.taxes) LOOP" "    FOR t IN SELECT * FROM jsonb_array_elements('[]'::jsonb) LOOP"
+mutate "confirmar dos veces vuelve a aplicar el cobro" $F29 \
+    "        IF ch.status = 'approved' THEN" "        IF false THEN"
+mutate "lo cotizado de un cobro cambia" $F29 \
+    "    IF (to_jsonb(NEW) - c_mutable) <> (to_jsonb(OLD) - c_mutable) THEN" "    IF false THEN"
+mutate "el panel crea cobros" $F29 \
+    "    TO authenticated;\n\nREVOKE EXECUTE ON FUNCTION private.users_online_role_fixed()" \
+    "    TO authenticated;\nGRANT INSERT ON public.online_charges TO authenticated;\nCREATE POLICY online_charges_insert ON public.online_charges FOR INSERT TO authenticated WITH CHECK (true);\n\nREVOKE EXECUTE ON FUNCTION private.users_online_role_fixed()"
+
+F30=sql/30_caja_online_stock.sql
+mutate "la caja online vende sin stock en la barra" $F30 \
+    "     WHERE pe.qty > s.available" "     WHERE false"
+mutate "lo pendiente de otra caja no se reserva" $F30 \
+    "           AND c.status = 'pending' AND c.expires_at >= now()" "           AND false"
+mutate "la caja online cuenta el deposito" $F30 \
+    "                 ON b.product_id = p.id AND b.location_id = p_location_id AND b.club_id = p_club_id" \
+    "                 ON b.product_id = p.id AND b.club_id = p_club_id"
+mutate "el combo no mira sus productos" $F30 \
+    "    SELECT p.id, GREATEST(COALESCE(min(floor(s.available::numeric / ci.quantity)), 0), 0)::integer" \
+    "    SELECT p.id, 1000"
+mutate "el disponible queda negativo" $F30 \
+    "    SELECT s.product_id, GREATEST(s.available, 0)::integer FROM simples s" \
+    "    SELECT s.product_id, s.available::integer FROM simples s"
+mutate "mercado pago no figura en el resumen de la noche" $F30 \
+    "           COALESCE(sum(sp.amount) FILTER (WHERE sp.method = 'mercadopago'), 0) AS mercadopago_sales" \
+    "           0::numeric AS mercadopago_sales"
+
+F31=sql/31_impuestos_por_metodo.sql
+mutate "impuesto de un pago mixto no se reparte por metodo" $F31 \
+    "                ELSE ROUND(r.tax_amount * r.paid / r.paid_taxed, 2) END AS parte" \
+    "                ELSE r.tax_amount END AS parte"
+mutate "impuesto en un metodo que no lo dispara" $F31 \
+    "            AND p.method = ANY (string_to_array(t.applies_to_methods, ','))" \
+    "            AND true"
 
 if [ "$ENV_ERRORS" -ne 0 ]; then
     echo "== $ENV_ERRORS mutacion(es) sin evaluar por un problema de entorno: volver a correr =="

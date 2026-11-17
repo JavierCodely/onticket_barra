@@ -1,12 +1,16 @@
-// Inicio y cierre de la noche por barra: PRODUCTO - INICIO - RECARGA - CIERRE.
+// Inicio y cierre de la noche por barra:
+// PRODUCTO - INICIO - RECARGA - VENDIDO - CIERRE.
 // No se recalcula stock: inicio y cierre son las fotos que toma la base, y
 // mientras la noche sigue en curso el cierre es el saldo actual (trigger).
+// Vendido sale de v_night_stock_summary.sold_quantity (lo cobrado en las
+// cajas de la barra; no descuenta sustituciones ni ajustes).
 import type { FotoStock, Recarga, Saldo } from "./datos"
 
 export type FilaInicioCierre = {
   productId: string
   inicio: number
   recarga: number
+  vendido: number
   cierre: number
   recargas: Recarga[]
 }
@@ -17,12 +21,13 @@ export function armarFilasInicioCierre(
   recargas: Recarga[],
   saldosActuales: Saldo[],
   enCurso: boolean,
+  vendidos: Map<string, number> = new Map(),
 ): FilaInicioCierre[] {
   const filas = new Map<string, FilaInicioCierre>()
   const fila = (productId: string) => {
     let f = filas.get(productId)
     if (!f) {
-      f = { productId, inicio: 0, recarga: 0, cierre: 0, recargas: [] }
+      f = { productId, inicio: 0, recarga: 0, vendido: 0, cierre: 0, recargas: [] }
       filas.set(productId, f)
     }
     return f
@@ -41,6 +46,10 @@ export function armarFilasInicioCierre(
     const f = fila(r.product_id)
     f.recarga += r.quantity
     f.recargas.push(r)
+  }
+  // Sin fila en la vista = 0. Un producto vendido sin otra fila igual aparece.
+  for (const [productId, cantidad] of vendidos) {
+    if (cantidad !== 0 || filas.has(productId)) fila(productId).vendido = cantidad
   }
   for (const f of filas.values()) f.recargas.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
   return [...filas.values()]

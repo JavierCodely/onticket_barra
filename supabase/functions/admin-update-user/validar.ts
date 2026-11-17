@@ -1,13 +1,18 @@
 // Validacion del pedido de edicion de personal. Mismas reglas que los CHECK
 // de public.users (archivo 01); la base vuelve a validar al actualizar.
 //
-// Se puede cambiar: nombre, rol (solo entre cajero y barra) y si esta
+// Se puede cambiar: nombre, rol (solo entre los del posnet: cajero,
+// cajaRRPP y barra) y si esta
 // activo. El PIN se cambia con admin-reset-pin; el usuario y el email no
 // se cambian (son la identidad para entrar).
 
+// Roles entre los que se puede cambiar. El de un encargado no cambia.
+export type RolPosnet = "cashier" | "cashier_rrpp" | "bartender"
+const ROLES_POSNET: readonly unknown[] = ["cashier", "cashier_rrpp", "bartender"]
+
 export type CambiosPersonal = {
   full_name?: string
-  role?: "cashier" | "bartender"
+  role?: RolPosnet
   active?: boolean
 }
 
@@ -48,8 +53,8 @@ export function validarEdicion(cuerpo: unknown): ResultadoValidacion {
     else cambios.full_name = nombre
   }
   if (c.role !== undefined) {
-    if (c.role === "cashier" || c.role === "bartender") cambios.role = c.role
-    else errores.role = "Rol invalido: solo cashier o bartender."
+    if (ROLES_POSNET.includes(c.role)) cambios.role = c.role as RolPosnet
+    else errores.role = "Rol invalido: solo cashier, cashier_rrpp o bartender."
   }
   if (c.active !== undefined) {
     if (typeof c.active === "boolean") cambios.active = c.active

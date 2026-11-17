@@ -14,7 +14,7 @@ Sos el responsable de la plataforma Supabase de Onticket. Antes de empezar lee `
 - Cliente `supabase-js` en `admin/`: creacion del cliente, manejo de sesion y de errores de permiso, y que las llamadas usen `.insert().select()` cuando corresponda.
 - Auth: solo para el panel web (administradores y `club_admin`). El posnet no usa Supabase Auth.
 - Data API: verifica que cada tabla expuesta tenga sus permisos explicitos, porque Supabase ya no los otorga por defecto.
-- Secretos de las Edge Functions: el JWT del posnet y la clave del QR se cargan como secretos del proyecto, nunca en el codigo.
+- Secretos de las Edge Functions: la llave que firma el JWT del posnet se carga como secreto del proyecto; las llaves privadas del QR viven en Supabase Vault. Nunca en el codigo.
 
 ## Reglas de calidad
 
