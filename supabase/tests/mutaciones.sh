@@ -490,13 +490,16 @@ mutate "el panel inserta recargas de barra" $F28 \
     "GRANT SELECT, INSERT ON public.bar_stock_transfers TO authenticated;\nCREATE POLICY bar_stock_transfers_insert ON public.bar_stock_transfers FOR INSERT TO authenticated WITH CHECK (true);"
 
 # ---- Caja online con Mercado Pago (archivo 29) ------------------------
+# Las funciones que reemplaza el archivo 33 se mutan ahi (F33).
+F33=sql/33_caja_online_rrpp.sql
+F34=sql/34_caja_online_rrpp_impuestos.sql
 F29=sql/29_caja_online.sql
-mutate "caja online con PIN" $F29 \
-    "(role = 'cashier_online' AND email IS NOT NULL AND username IS NULL AND pin_hash IS NULL)" \
-    "(role = 'cashier_online' AND email IS NOT NULL)"
-mutate "el rol de la caja online cambia" $F29 \
-    "    IF (OLD.role = 'cashier_online') <> (NEW.role = 'cashier_online') THEN" "    IF false THEN"
-mutate "caja online inactiva cobra" $F29 \
+mutate "caja online con PIN" $F33 \
+    "(role IN ('cashier_online', 'cashier_online_rrpp') AND email IS NOT NULL AND username IS NULL AND pin_hash IS NULL)" \
+    "(role IN ('cashier_online', 'cashier_online_rrpp') AND email IS NOT NULL)"
+mutate "el rol de la caja online cambia" $F33 \
+    "       AND OLD.role IS DISTINCT FROM NEW.role THEN" "       AND false THEN"
+mutate "caja online inactiva cobra" $F33 \
     "       AND u.active\n       AND u.deleted_at IS NULL;\n\$\$;" "       AND u.deleted_at IS NULL;\n\$\$;"
 mutate "los secretos de la cuenta vieja quedan en Vault" $F29 \
     "        UPDATE public.mp_accounts SET active = false, retired_at = now() WHERE id = v_old;\n        DELETE FROM vault.secrets s\n         WHERE s.name IN ('onticket_mp_token:' || v_old::text, 'onticket_mp_webhook:' || v_old::text);\n    END IF;\n\n    INSERT" \
@@ -522,14 +525,14 @@ mutate "la caja online vende un producto inactivo" $F29 \
     "ON p.id = q.product_id AND p.club_id = p_club_id AND p.deleted_at IS NULL"
 mutate "impuesto de la caja online sin proporcion" $F29 \
     "ELSE 0 END) / p_total, 1), 6)" "ELSE 0 END) / p_total * 0 + 1, 1), 6)"
-mutate "la caja online vende sin noche" $F29 \
+mutate "la caja online vende sin noche" $F34 \
     "    IF v_night IS NULL THEN\n        RAISE EXCEPTION 'No hay una noche iniciada" \
     "    IF false THEN\n        RAISE EXCEPTION 'No hay una noche iniciada"
-mutate "otra caja online reusa un cobro ajeno" $F29 \
+mutate "otra caja online reusa un cobro ajeno" $F34 \
     "        IF ch.club_id <> who.club_id OR ch.cashier_user_id <> who.user_id THEN" "        IF false THEN"
-mutate "dos cobros pendientes en la misma caja" $F29 \
+mutate "dos cobros pendientes en la misma caja" $F34 \
     "    IF EXISTS (SELECT 1 FROM public.online_charges c\n                WHERE c.cash_register_id = who.cash_register_id AND c.status = 'pending') THEN" "    IF false THEN"
-mutate "cobro con Mercado Pago sin caja de Mercado Pago" $F29 \
+mutate "cobro con Mercado Pago sin caja de Mercado Pago" $F34 \
     "        IF who.mp_external_pos_id IS NULL THEN" "        IF false THEN"
 mutate "un monto distinto crea la venta" $F29 \
     "        IF p_paid_amount IS DISTINCT FROM ch.mp_amount THEN" "        IF false THEN"
@@ -542,9 +545,9 @@ mutate "el cobro de otro club se aplica" $F29 \
 mutate "pago tardio sin marcar" $F29 "late_payment = (c.status <> 'pending')" "late_payment = false"
 mutate "pago tardio que se pierde" $F29 \
     "            OR (OLD.status IN ('canceled', 'expired') AND NEW.status = 'approved')) THEN" ") THEN"
-mutate "la venta de la caja online no queda entregada" $F29 \
+mutate "la venta de la caja online no queda entregada" $F33 \
     "    INSERT INTO public.sale_status_events (id, club_id, sale_id, event_type, scanned_by_user_id, occurred_at)\n    VALUES (ch.id, ch.club_id, ch.id, 'delivered', ch.cashier_user_id, now());" ""
-mutate "la venta de la caja online sin impuestos" $F29 \
+mutate "la venta de la caja online sin impuestos" $F33 \
     "    FOR t IN SELECT * FROM jsonb_array_elements(ch.taxes) LOOP" "    FOR t IN SELECT * FROM jsonb_array_elements('[]'::jsonb) LOOP"
 mutate "confirmar dos veces vuelve a aplicar el cobro" $F29 \
     "        IF ch.status = 'approved' THEN" "        IF false THEN"
@@ -555,7 +558,7 @@ mutate "el panel crea cobros" $F29 \
     "    TO authenticated;\nGRANT INSERT ON public.online_charges TO authenticated;\nCREATE POLICY online_charges_insert ON public.online_charges FOR INSERT TO authenticated WITH CHECK (true);\n\nREVOKE EXECUTE ON FUNCTION private.users_online_role_fixed()"
 
 F30=sql/30_caja_online_stock.sql
-mutate "la caja online vende sin stock en la barra" $F30 \
+mutate "la caja online vende sin stock en la barra" $F34 \
     "     WHERE pe.qty > s.available" "     WHERE false"
 mutate "lo pendiente de otra caja no se reserva" $F30 \
     "           AND c.status = 'pending' AND c.expires_at >= now()" "           AND false"
@@ -579,6 +582,83 @@ mutate "impuesto de un pago mixto no se reparte por metodo" $F31 \
 mutate "impuesto en un metodo que no lo dispara" $F31 \
     "            AND p.method = ANY (string_to_array(t.applies_to_methods, ','))" \
     "            AND true"
+
+F32=sql/32_mp_solo_administrador.sql
+mutate "un encargado conecta la cuenta de Mercado Pago" $F32     "    IF p_actor_type IS DISTINCT FROM 'platform_admin' OR NOT EXISTS ("     "    IF false AND NOT EXISTS ("
+mutate "un administrador de otro club conecta la cuenta" $F32     "           AND pa.id = p_actor_id AND pa.active AND pa.deleted_at IS NULL"     "           AND pa.active AND pa.deleted_at IS NULL"
+
+# ---- Caja online RRPP (archivo 33) -----------------------------------
+mutate "una caja online comun da free o descuentos" $F34 \
+    "        IF NOT who.is_rrpp THEN" "        IF false THEN"
+mutate "beneficio RRPP sin motivo" $F34 \
+    "        IF p_rrpp_reason IS NULL OR length(btrim(p_rrpp_reason)) NOT BETWEEN 1 AND 200 THEN" "        IF false THEN"
+mutate "el descuento RRPP deja una linea bajo el costo" $F33 \
+    "            IF v_line < v_q[i] * v_cost[i] THEN" "            IF false THEN"
+mutate "precio fijo menor que el costo" $F33 \
+    "        IF p_value * 100 < v_costs THEN" "        IF false THEN"
+mutate "precio fijo mayor que el total" $F33 \
+    "        IF p_value * 100 > v_list THEN" "        IF false THEN"
+mutate "el precio fijo no se reparte por unidad" $F33 \
+    "            v_line := v_q[i] * (v_price[i] - v_unit[i]);" "            v_line := v_q[i] * v_price[i] - v_unit[i];"
+mutate "la caja online RRPP pasa el tope de la noche" $F34 \
+    "            IF v_used + v_benefit > v_limit THEN" "            IF false THEN"
+mutate "la venta de la caja online RRPP no se marca RRPP" $F33 \
+    "u.role IN ('cashier_rrpp', 'cashier_online_rrpp')" "u.role = 'cashier_rrpp'"
+mutate "el costo del free no se ve en Ventas" $F33 \
+    "        SELECT sum(si.quantity * si.unit_cost) FILTER (WHERE si.rrpp_kind = 'free')          AS free_cost," \
+    "        SELECT 0::numeric AS free_cost,"
+# Archivo 34: la Caja online RRPP paga impuestos
+mutate "un free paga el impuesto fijo" $F29     "         WHERE t.club_id = p_club_id AND t.active AND p_total > 0"     "         WHERE t.club_id = p_club_id AND t.active"
+mutate "la caja online RRPP no paga impuestos" $F34 \
+    "            private.online_taxes(who.club_id, v_total, v_cash, v_mp)," \
+    "            CASE WHEN who.is_rrpp THEN '[]'::jsonb ELSE private.online_taxes(who.club_id, v_total, v_cash, v_mp) END,"
+mutate "los impuestos de la caja online RRPP se marcan como error" $F34 \
+    "       AND NOT EXISTS (SELECT 1 FROM public.online_charges oc" \
+    "       AND true OR NOT EXISTS (SELECT 1 FROM public.online_charges oc"
+mutate "caja online RRPP sin impuestos no se marca" $F34 \
+    "            OR EXISTS (SELECT 1 FROM public.online_charges oc" \
+    "            OR false AND EXISTS (SELECT 1 FROM public.online_charges oc"
+mutate "la cotizacion RRPP abierta al panel" $F33 \
+    "GRANT EXECUTE ON FUNCTION private.online_rrpp_quote(uuid, uuid, jsonb, text, numeric) TO service_role;" \
+    "GRANT EXECUTE ON FUNCTION private.online_rrpp_quote(uuid, uuid, jsonb, text, numeric) TO service_role, authenticated;"
+
+# ---- Dashboard de la noche (archivo 35) ------------------------------
+F35=sql/35_dashboard.sql
+mutate "dashboard: la venta de despues de parar entra en la noche" $F35 \
+    "     WHERE NOT COALESCE(s.created_at_device > w.ended_at, false)\n       AND (w.cut_at IS NULL" \
+    "     WHERE true\n       AND (w.cut_at IS NULL"
+mutate "dashboard: sin corte a la misma altura" $F35 \
+    "       AND (w.cut_at IS NULL OR s.created_at_device < w.cut_at)\n\$\$;" "\n\$\$;"
+mutate "dashboard: la altura se mide con la noche equivocada" $F35 \
+    "ELSE cur.anchor_at + (ref.until_at - ref.anchor_at) END" "ELSE cur.anchor_at + (cur.until_at - ref.anchor_at) END"
+mutate "dashboard: compara contra una noche de otro club" $F35 \
+    "WHERE r.id = p_cut_like_night_id AND r.club_id = p_club_id" "WHERE r.id = p_cut_like_night_id"
+mutate "dashboard: neto sin restar impuestos" $F35 \
+    "           vt.gross - vt.tax,\n           CASE WHEN vt.tickets" "           vt.gross,\n           CASE WHEN vt.tickets"
+mutate "dashboard: efectivo esperado sin el cambio" $F35 \
+    "           cambio.amount + efectivo.cash," "           efectivo.cash,"
+mutate "dashboard: jornada por reloj sin la zona del club" $F35 \
+    "ELSE ((((n.started_at AT TIME ZONE c.timezone)" "ELSE ((((n.started_at AT TIME ZONE 'UTC')"
+mutate "dashboard: jornada de las noches = dia calendario" $F35 \
+    "make_interval(hours => c.business_day_start_hour))::date\n               AS business_day" \
+    "make_interval(hours => 0))::date\n               AS business_day"
+mutate "dashboard: se pierden las franjas vacias" $F35 \
+    "          FROM generate_series(v_first, v_last) AS g(idx)\n          LEFT JOIN v ON v.idx = g.idx" \
+    "          FROM generate_series(v_first, v_last) AS g(idx)\n          JOIN v ON v.idx = g.idx"
+mutate "dashboard: impuesto de un mixto en un metodo que no lo dispara" $F35 \
+    "                    AND p.method = ANY (string_to_array(t.applies_to_methods, ','))\n                    AND p.amount > 0\n             WHERE t.club_id = p_club_id" \
+    "                    AND p.amount > 0\n             WHERE t.club_id = p_club_id"
+mutate "dashboard: recargas de antes de la noche" $F35 \
+    "AND m.occurred_at >= w.started_at AND m.occurred_at <= w.until_at" "AND true"
+mutate "dashboard: minutos de stock mal calculados" $F35 \
+    "* 60.0 / vd.last_hour" "* 30.0 / vd.last_hour"
+mutate "dashboard: indicadores que saltean RLS" $F35 \
+    "LANGUAGE sql\nSTABLE\nSET search_path = ''\nAS \$\$\n    WITH w AS (\n        SELECT * FROM public.dashboard_night_window(p_club_id, p_night_id, p_cut_like_night_id, p_align)\n    ),\n    v AS" \
+    "LANGUAGE sql\nSTABLE\nSECURITY DEFINER\nSET search_path = ''\nAS \$\$\n    WITH w AS (\n        SELECT * FROM public.dashboard_night_window(p_club_id, p_night_id, p_cut_like_night_id, p_align)\n    ),\n    v AS"
+mutate "dashboard: noches sin security_invoker" $F35 \
+    "CREATE VIEW public.v_dashboard_nights\nWITH (security_invoker = true) AS" "CREATE VIEW public.v_dashboard_nights AS"
+mutate "dashboard: indicadores abiertos a anon" $F35 \
+    "REVOKE EXECUTE ON FUNCTION public.dashboard_night_kpis(uuid, uuid, uuid, text) FROM PUBLIC, anon;" ""
 
 if [ "$ENV_ERRORS" -ne 0 ]; then
     echo "== $ENV_ERRORS mutacion(es) sin evaluar por un problema de entorno: volver a correr =="

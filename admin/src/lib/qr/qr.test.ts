@@ -37,7 +37,7 @@ interface VectorJson {
   descripcion: string
   ahora: string
   entrada: { contenido: ContenidoJson; llave_firma: string; llave_barra: string }
-  intermedios: { cuerpo_hex: string; efimera_privada_b64url: string; nonce_hex: string }
+  intermedios: { cuerpo_hex: string; efimera_privada_b64url: string; nonce_hex: string; texto_plano_hex: string }
   qr: string
   reproducible: boolean
   esperado: { ok: true; ticket: TicketJson } | { ok: false; motivo: MotivoRechazo }
@@ -119,7 +119,11 @@ describe("primitivas estandar con WebCrypto", () => {
     const p = archivo.primitivas.hkdf_sha256_rfc5869_a1
     const ikm = await subtle.importKey("raw", hexABytes(p.ikm_hex), "HKDF", false, ["deriveBits"])
     const okm = new Uint8Array(
-      await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: hexABytes(p.salt_hex), info: hexABytes(p.info_hex) }, ikm, p.largo * 8),
+      await subtle.deriveBits(
+        { name: "HKDF", hash: "SHA-256", salt: hexABytes(p.salt_hex), info: hexABytes(p.info_hex) },
+        ikm,
+        p.largo * 8,
+      ),
     )
     expect(bytesAHex(okm)).toBe(p.okm_hex)
   })
@@ -204,7 +208,11 @@ describe("firmarYCifrar reproduce los vectores reproducibles", () => {
       const barraK = llave(v.entrada.llave_barra)
       const qr = await firmarYCifrar(
         contenido,
-        { firmaPrivada: await importarPrivadaFirma(firma.private_key_solo_prueba), barraKeyId: barraK.id, barraPublica: barraK.public_key },
+        {
+          firmaPrivada: await importarPrivadaFirma(firma.private_key_solo_prueba),
+          barraKeyId: barraK.id,
+          barraPublica: barraK.public_key,
+        },
         { efimeraPrivada: v.intermedios.efimera_privada_b64url, nonce: hexABytes(v.intermedios.nonce_hex) },
       )
       expect(qr).toBe(v.qr)
@@ -214,7 +222,15 @@ describe("firmarYCifrar reproduce los vectores reproducibles", () => {
   it("el codificador de la caja se niega a armar contenidos fuera del formato", () => {
     const base = contenidoDe(archivo.vectores[0].entrada.contenido)
     const p = base.items[0].productId
-    expect(() => codificarCuerpo({ ...base, items: [{ productId: p, quantity: 1 }, { productId: p, quantity: 2 }] })).toThrow(/repetido/)
+    expect(() =>
+      codificarCuerpo({
+        ...base,
+        items: [
+          { productId: p, quantity: 1 },
+          { productId: p, quantity: 2 },
+        ],
+      }),
+    ).toThrow(/repetido/)
     expect(() => codificarCuerpo({ ...base, items: [] })).toThrow()
     expect(() => codificarCuerpo({ ...base, items: [{ productId: p, quantity: 0 }] })).toThrow()
     expect(() => codificarCuerpo({ ...base, items: [{ productId: p, quantity: 65536 }] })).toThrow()
@@ -249,7 +265,11 @@ describe("barra", () => {
   })
 
   it("una barra sin la privada de su llave no lee (llave_desconocida)", async () => {
-    const r = await verificarYDescifrar(valido().qr, { ...barra, privadasBarra: new Map() }, { ahora: Date.parse(valido().ahora) })
+    const r = await verificarYDescifrar(
+      valido().qr,
+      { ...barra, privadasBarra: new Map() },
+      { ahora: Date.parse(valido().ahora) },
+    )
     expect(r.ok ? "ok" : r.motivo).toBe("llave_desconocida")
   })
 
@@ -323,6 +343,8 @@ describe("barra", () => {
         { product_id: "9d000000-0000-4000-8000-000000000003", quantity: 3 },
       ],
       qr_key_id: "f1a10000-0000-4000-8000-000000000001",
+      // El texto plano firmado, tal cual lo descifra la barra (lo verifica el servidor)
+      qr_firmado: bytesABase64url(hexABytes(v.intermedios.texto_plano_hex)),
     })
   })
 

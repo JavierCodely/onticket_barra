@@ -5,12 +5,17 @@
 //   conectar       { access_token, webhook_secret, prueba }: valida el token en
 //                  Mercado Pago (GET /users/me, cuenta de Argentina) y guarda
 //                  los dos secretos en Vault. Nunca los devuelve ni los loguea.
-//                  prueba: credenciales de prueba (hoy tambien empiezan con
-//                  APP_USR-, asi que el modo lo marca quien conecta).
+//                  prueba: credenciales de prueba. Es prueba si lo marca quien
+//                  conecta, si el token empieza con TEST- o si Mercado Pago
+//                  dice que la cuenta es de prueba (tag test_user; M2): una
+//                  cuenta de prueba nunca queda como produccion.
 //   desconectar    retira la cuenta y borra sus secretos de Vault.
 //   verificar_caja { external_pos_id }: la caja (POS) existe en esa cuenta.
 //
-// 200 ok; 400 datos; 401 sin sesion; 403 no gestiona el club;
+// Conectar y desconectar: solo el administrador de plataforma (archivo 32);
+// el encargado solo verifica la caja.
+// 200 ok; 400 datos; 401 sin sesion; 403 no gestiona el club o no es el
+// administrador;
 // 422 sin cuenta conectada; 502 Mercado Pago no respondio.
 import { conErrorInterno, corsHeaders, json, tokenBearer } from "../_shared/http.ts"
 import { type ClienteMP, ErrorMP } from "../_shared/mercadopago.ts"
@@ -40,7 +45,7 @@ export const REGEX_SECRETO = /^[A-Za-z0-9_-]{16,200}$/
 
 export function crearHandler(deps: Dependencias) {
   return conErrorInterno("mp-cuenta", deps.origen, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origen)
+    const cors = corsHeaders(deps.origen, req)
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)
 
@@ -62,6 +67,17 @@ export function crearHandler(deps: Dependencias) {
 
     const actor = await deps.actor(authUserId, clubId)
     if (!actor) return json({ error: "No gestionás este club.", code: "prohibido" }, 403, cors)
+
+    // Conectar, reemplazar y desconectar la cuenta: solo el administrador de
+    // plataforma del club (archivo 32; revision de seguridad M3). La base lo
+    // vuelve a controlar en private.mp_account_require_admin.
+    if ((c.accion === "conectar" || c.accion === "desconectar") && actor.tipo !== "platform_admin") {
+      return json(
+        { error: "Solo el administrador del club conecta o desconecta la cuenta de Mercado Pago.", code: "solo_administrador" },
+        403,
+        cors,
+      )
+    }
 
     switch (c.accion) {
       case "conectar": {
@@ -89,7 +105,7 @@ export function crearHandler(deps: Dependencias) {
         if (c.prueba !== undefined && typeof c.prueba !== "boolean") {
           return json({ error: "Pedido inválido.", code: "invalido" }, 400, cors)
         }
-        const liveMode = c.prueba !== true && !accessToken.startsWith("TEST-")
+        const liveMode = c.prueba !== true && !accessToken.startsWith("TEST-") && !cuenta.esPrueba
         await deps.instalar(clubId, { collectorId: cuenta.id, nickname: cuenta.nickname, liveMode }, accessToken, secreto, actor)
         return json({
           ok: true,

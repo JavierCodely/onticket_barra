@@ -18,7 +18,7 @@ export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
 "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB" >/dev/null
 "${PSQL[@]}" -d "$DB" -v open_defaults=0 -f 00_stub_supabase.sql >/dev/null
 for f in ../sql/[0-9][0-9]_*.sql; do
-    case "$(basename "$f")" in 90_*|99_*) continue ;; esac
+    case "$(basename "$f")" in 9[0-9]_*) continue ;; esac
     "${PSQL[@]}" -d "$DB" -f "$f" >/dev/null
 done
 "${PSQL[@]}" -d "$DB" -f fixture.sql >/dev/null

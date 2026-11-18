@@ -8,7 +8,7 @@ Deno.test("normaliza club y usuario", () => {
 })
 
 Deno.test("rechaza PIN de largo o forma invalida", () => {
-  for (const pin of ["", "12345", "123456789", "12a456", " 482913", 482913]) {
+  for (const pin of ["", "12345", "1234567890123", "ab-123", " 482913", "clave1ñ", 482913]) {
     const r = validarPedido({ club: "club-a", usuario: "juan", pin })
     assert(!r.ok && r.errores.pin, `PIN ${pin} debia rechazarse`)
   }
@@ -27,4 +27,11 @@ Deno.test("rechaza club y usuario con caracteres raros", () => {
 
 Deno.test("cuerpo que no es objeto", () => {
   for (const c of [null, [], "x", 3]) assert(!validarPedido(c).ok)
+})
+
+Deno.test("PIN con letras y numeros (6 a 12): se acepta tal cual, distingue mayusculas", () => {
+  for (const pin of ["Barra7", "zx81Kq", "Ab3dE9fG1hJ2", "482913"]) {
+    const r = validarPedido({ club: "club-a", usuario: "juan", pin })
+    assert(r.ok && r.pedido.pin === pin, `PIN ${pin} debia aceptarse`)
+  }
 })

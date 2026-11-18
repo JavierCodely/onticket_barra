@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import type { Session, SupabaseClient } from "@supabase/supabase-js"
 import { TopBar } from "@/components/layout/TopBar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { LoginForm, modoDeRuta } from "@/features/auth/LoginForm"
+import { LoginForm, modoDeRuta, RUTA_MODO } from "@/features/auth/LoginForm"
+import { Button } from "@/components/ui/button"
 import { crearApiCajaOnline, type ApiCajaOnline } from "@/features/caja-online/api"
 import { CajaOnlineApp } from "@/features/caja-online/CajaOnlineApp"
 import { almacenPorDefecto, type AlmacenBarra } from "@/features/barra/almacen"
@@ -11,6 +12,7 @@ import { entrarBarra, type SesionAbierta } from "@/features/barra/entrar"
 import type { MotorBarra } from "@/features/barra/motor"
 import type { ConfigLogin, PedidoLoginBarra } from "@/features/barra/sesion"
 import { PanelAdmin } from "@/features/panel/PanelAdmin"
+import { seccionDeLaSesion, type SeccionSesion } from "@/lib/datos"
 import { ThemeProvider } from "@/features/theme/ThemeProvider"
 import { supabase as clientePorDefecto, supabasePublishableKey, supabaseUrl } from "@/lib/supabase"
 
@@ -36,13 +38,6 @@ export default function App({
   crearMotor = motorPorDefecto,
   apiCajaOnline,
 }: Props) {
-  // Modo Caja online: sale de la direccion (#/caja-online), que pone el login.
-  const [modoCaja, setModoCaja] = useState(() => modoDeRuta(window.location.hash) === "caja")
-  useEffect(() => {
-    const alCambiar = () => setModoCaja(modoDeRuta(window.location.hash) === "caja")
-    window.addEventListener("hashchange", alCambiar)
-    return () => window.removeEventListener("hashchange", alCambiar)
-  }, [])
   const apiCaja = useMemo(
     () =>
       apiCajaOnline ??
@@ -99,6 +94,47 @@ export default function App({
     }
   }, [client])
 
+  // Con sesion de Supabase Auth, el ROL decide la pantalla, nunca la
+  // direccion ni el modo elegido en el login: administrador de plataforma o
+  // encargado -> panel; cualquier otra (Caja online) -> su caja. Si no se
+  // puede averiguar (sin conexion), no se muestra ninguna de las dos. No es
+  // seguridad (la base y caja-online ya filtran), es que nadie quede en una
+  // seccion que no es la suya.
+  const [rol, setRol] = useState<{ userId: string; seccion: SeccionSesion } | null>(null)
+  const [errorRol, setErrorRol] = useState(false)
+  const [intento, setIntento] = useState(0)
+  const userId = session?.user.id ?? null
+  useEffect(() => {
+    if (!client || !userId) return
+    let activo = true
+    seccionDeLaSesion(client, userId)
+      .then((seccion) => {
+        if (!activo) return
+        setErrorRol(false)
+        setRol({ userId, seccion })
+      })
+      .catch(() => {
+        if (activo) setErrorRol(true)
+      })
+    return () => {
+      activo = false
+    }
+  }, [client, userId, intento])
+  const seccion = rol && rol.userId === userId ? rol.seccion : null
+
+  // La direccion sigue al rol: si alguien la cambia (Atras, #/club/...), vuelve.
+  useEffect(() => {
+    if (!seccion) return
+    const corregir = () => {
+      const enCaja = modoDeRuta(window.location.hash) === "caja"
+      if (seccion === "caja" && !enCaja) window.location.hash = RUTA_MODO.caja
+      if (seccion === "panel" && enCaja) window.location.hash = ""
+    }
+    corregir()
+    window.addEventListener("hashchange", corregir)
+    return () => window.removeEventListener("hashchange", corregir)
+  }, [seccion])
+
   // Una sesion de barra guardada en el aparato manda: es la PWA de barra.
   if (barra) {
     return (
@@ -115,8 +151,37 @@ export default function App({
     )
   }
 
+  if (client && session && !seccion) {
+    return (
+      <ThemeProvider>
+        <Layout>
+          <main className="flex flex-1 items-center justify-center p-4">
+            {errorRol ? (
+              <Alert variant="destructive" className="max-w-sm">
+                <AlertTitle>No se pudo verificar tu usuario</AlertTitle>
+                <AlertDescription className="flex flex-col gap-3">
+                  Revisá la conexión e intentá de nuevo.
+                  <span className="flex gap-2">
+                    <Button className="min-h-11" onClick={() => setIntento((n) => n + 1)}>
+                      Reintentar
+                    </Button>
+                    <Button variant="outline" className="min-h-11" onClick={() => void client.auth.signOut()}>
+                      Cerrar sesión
+                    </Button>
+                  </span>
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <p className="text-sm text-muted-foreground">Cargando…</p>
+            )}
+          </main>
+        </Layout>
+      </ThemeProvider>
+    )
+  }
+
   // Caja online: con sesion de Supabase Auth, pero nunca el panel.
-  if (client && session && modoCaja && apiCaja) {
+  if (client && session && seccion === "caja" && apiCaja) {
     return (
       <ThemeProvider>
         <CajaOnlineApp
@@ -131,7 +196,7 @@ export default function App({
   }
 
   // Con sesion, el panel trae su propio menu lateral y barra superior.
-  if (client && session) {
+  if (client && session && seccion === "panel") {
     return (
       <ThemeProvider>
         <PanelAdmin client={client} authUserId={session.user.id} />
@@ -183,11 +248,7 @@ function Contenido({ client, listo, onEntrarBarra }: ContenidoProps) {
 
   return (
     <main className="flex flex-1 items-center justify-center p-4">
-      <LoginForm
-        client={client}
-        onEntrarBarra={onEntrarBarra}
-        modoInicial={modoDeRuta(window.location.hash)}
-      />
+      <LoginForm client={client} onEntrarBarra={onEntrarBarra} modoInicial={modoDeRuta(window.location.hash)} />
     </main>
   )
 }

@@ -2,7 +2,10 @@ import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { createHash } from 'node:crypto'
+import { conCsp } from './src/lib/csp.ts'
 
 // PWA de barra (CLAUDE.md, seccion 3 bis): la misma app, instalable desde
 // Chrome. Se abre en el modo Barra (#/barra). La barra esta siempre online
@@ -38,9 +41,26 @@ const pwa = VitePWA({
   },
 })
 
+// Content-Security-Policy solo al compilar (src/lib/csp.ts; revision de
+// seguridad M4): en desarrollo Vite inyecta scripts en linea.
+function csp(): Plugin {
+  let supabaseUrl: string | undefined
+  return {
+    name: 'onticket-csp',
+    apply: 'build',
+    configResolved(c) {
+      supabaseUrl = loadEnv(c.mode, c.envDir ?? process.cwd(), 'VITE_').VITE_SUPABASE_URL
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => conCsp(html, supabaseUrl, (c) => createHash('sha256').update(c, 'utf8').digest('base64')),
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: process.env.VITEST ? [react(), tailwindcss()] : [react(), tailwindcss(), pwa],
+  plugins: process.env.VITEST ? [react(), tailwindcss()] : [react(), tailwindcss(), pwa, csp()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

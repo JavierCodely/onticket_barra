@@ -1,16 +1,15 @@
 // Modo Caja online del login (CLAUDE.md, reglas 48 a 56): email y
 // contrasena de Supabase Auth, en #/caja-online. Con sesion abre la caja,
 // nunca el panel.
-import { render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Session, SupabaseClient } from "@supabase/supabase-js"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import App from "@/App"
 import { LoginForm, modoDeRuta } from "@/features/auth/LoginForm"
 import { almacenEnMemoria } from "@/features/barra/almacen"
+import { crearClienteFalso, SESION_DE_PRUEBA } from "@/test/supabaseFalso"
 import type { ApiCajaOnline } from "./api"
-
-const SESION = { access_token: "tok", user: { id: "auth-olga" } } as unknown as Session
 
 function cliente(sesion: Session | null = null) {
   const signInWithPassword = vi.fn().mockResolvedValue({ error: null })
@@ -72,14 +71,76 @@ describe("login: modo Caja online", () => {
     expect(signInWithPassword).toHaveBeenCalledWith({ email: "olga@club.com", password: "clave-larga-1" })
   })
 
-  it("con sesion y #/caja-online abre la Caja online, no el panel; Salir cierra la sesion", async () => {
+  // El rol decide la pantalla, nunca la direccion: administrador y encargado
+  // van al panel; cualquier otra sesion de Supabase Auth (Caja online) va a
+  // la caja. Sin poder averiguarlo, no se muestra ninguna de las dos.
+  const ADMIN = { platform_admins: [{ data: { id: "admin-1" }, error: null }] }
+  const ENCARGADO = { users: [{ data: [{ id: "u-enc" }], error: null }] }
+
+  it("una Caja online que entra en modo Administracion va directo a su caja, sin aviso", async () => {
+    const { client } = crearClienteFalso(SESION_DE_PRUEBA)
+    render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={apiFalsa()} />)
+    expect(await screen.findByText("Caja 1 · Barra A")).toBeInTheDocument()
+    expect(window.location.hash).toBe("#/caja-online")
+    expect(screen.queryByText(/Este usuario es de Caja online/)).toBeNull()
+    expect(screen.queryByRole("list", { name: "Menú de Plataforma" })).toBeNull()
+  })
+
+  it("una Caja online no llega al panel cambiando la direccion (Atras, #/club/...)", async () => {
     window.location.hash = "#/caja-online"
-    const { client } = cliente(SESION)
+    const { client } = crearClienteFalso(SESION_DE_PRUEBA)
+    render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={apiFalsa()} />)
+    expect(await screen.findByText("Caja 1 · Barra A")).toBeInTheDocument()
+    for (const otra of ["", "#/club/c1/ventas", "#/barra"]) {
+      act(() => {
+        window.location.hash = otra
+        window.dispatchEvent(new HashChangeEvent("hashchange"))
+      })
+      await waitFor(() => expect(window.location.hash).toBe("#/caja-online"))
+      expect(screen.getByText("Caja 1 · Barra A")).toBeInTheDocument()
+      expect(screen.queryByRole("list", { name: "Menú de Plataforma" })).toBeNull()
+    }
+  })
+
+  it("el administrador que entra en modo Caja online va al panel", async () => {
+    window.location.hash = "#/caja-online"
+    const { client } = crearClienteFalso(SESION_DE_PRUEBA, ADMIN)
     const api = apiFalsa()
     render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={api} />)
+    expect(await screen.findByRole("list", { name: "Menú de Plataforma" })).toBeInTheDocument()
+    expect(window.location.hash).not.toBe("#/caja-online")
+    expect(api.contexto).not.toHaveBeenCalled()
+  })
+
+  it("el encargado va al panel aunque la direccion diga Caja online", async () => {
+    window.location.hash = "#/caja-online"
+    const { client } = crearClienteFalso(SESION_DE_PRUEBA, ENCARGADO)
+    const api = apiFalsa()
+    render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={api} />)
+    expect(await screen.findByRole("list", { name: "Menú de Plataforma" })).toBeInTheDocument()
+    expect(window.location.hash).not.toBe("#/caja-online")
+    expect(api.contexto).not.toHaveBeenCalled()
+  })
+
+  it("si no se puede saber el rol (sin conexion), no muestra ni el panel ni la caja", async () => {
+    const { client } = crearClienteFalso(SESION_DE_PRUEBA, {
+      platform_admins: [{ data: null, error: { message: "Failed to fetch" } }],
+    })
+    const api = apiFalsa()
+    render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={api} />)
+    expect(await screen.findByText(/No se pudo verificar tu usuario/)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument()
+    expect(screen.queryByRole("list", { name: "Menú de Plataforma" })).toBeNull()
+    expect(api.contexto).not.toHaveBeenCalled()
+  })
+
+  it("con sesion de Caja online y #/caja-online abre la caja; Salir cierra la sesion", async () => {
+    window.location.hash = "#/caja-online"
+    const { client, signOut } = crearClienteFalso(SESION_DE_PRUEBA)
+    render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={apiFalsa()} />)
     expect(await screen.findByText("Caja 1 · Barra A")).toBeInTheDocument()
     expect(screen.queryByText("Clubs")).toBeNull()
     await userEvent.click(screen.getByRole("button", { name: "Salir" }))
-    expect(client.auth.signOut).toHaveBeenCalled()
+    expect(signOut).toHaveBeenCalled()
   })
 })

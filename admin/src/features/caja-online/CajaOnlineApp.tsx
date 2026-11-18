@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   CheckCircle2,
+  Gift,
   History,
   ImageOff,
   Package,
@@ -22,6 +23,7 @@ import { ThemeToggle } from "@/features/theme/ThemeToggle"
 import { formatearHora, formatearMonto } from "@/lib/formato"
 import {
   type ApiCajaOnline,
+  type BeneficioRrpp,
   type Carrito,
   type Cobro,
   type ContextoCaja,
@@ -40,11 +42,17 @@ import {
 } from "./api"
 import { QrPago } from "./QrPago"
 import { CobrarDialog } from "./CobrarDialog"
+import { RrppDialog } from "./RrppDialog"
+import { nuevoUuid } from "@/lib/uuid"
 
 // Caja online (CLAUDE.md, reglas 48 a 56): vende como la caja pero en vez de
 // imprimir un ticket cobra con un QR dinamico de Mercado Pago (API de Orders)
 // en la misma barra y entrega en el momento. Pago mixto: la caja escribe el
 // efectivo y el QR es por el resto. Pensada para celular o tableta.
+// Caja online RRPP (archivo 33): la misma pantalla; al tocar Cobrar se
+// elige Free, Descuento % o Precio fijo para todo el carrito (con motivo).
+// Free se entrega manteniendo apretado, sin modal de pago; con descuento se
+// sigue al modal de pago con el total que cotiza la base.
 
 type Props = {
   api: ApiCajaOnline
@@ -72,7 +80,7 @@ export function CajaOnlineApp({
   mantenerMs = 3000,
   refrescoSinNocheMs = 5000,
   refrescoMs = 60_000,
-  nuevoId = () => crypto.randomUUID(),
+  nuevoId = nuevoUuid,
 }: Props) {
   const [ctx, setCtx] = useState<ContextoCaja | null>(null)
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
@@ -84,9 +92,12 @@ export function CajaOnlineApp({
   const [cotizacion, setCotizacion] = useState<Cotizacion | null>(null)
   const [cotizando, setCotizando] = useState(false)
   const [modalCobro, setModalCobro] = useState(false)
+  // Caja online RRPP: modal del beneficio y el beneficio elegido (con su cotizacion)
+  const [modalRrpp, setModalRrpp] = useState(false)
+  const [beneficio, setBeneficio] = useState<{ rrpp: BeneficioRrpp; cotizacion: Cotizacion } | null>(null)
   const [vueltoCobro, setVueltoCobro] = useState(0)
-  // Efectivo del cobro que se esta intentando (mismo id solo si no cambio)
-  const efectivoPendiente = useRef<number | null>(null)
+  // Efectivo y beneficio del cobro que se esta intentando (mismo id solo si no cambiaron)
+  const efectivoPendiente = useRef<string | null>(null)
   const [cobro, setCobro] = useState<Cobro | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -142,9 +153,10 @@ export function CajaOnlineApp({
     }
   }, [api, nocheAbierta, refrescoMs, refrescoSinNocheMs])
 
-  // El carrito cambio: el proximo cobro es otro.
+  // El carrito cambio: el proximo cobro es otro (y el beneficio RRPP se vuelve a elegir).
   useEffect(() => {
     idPendiente.current = null
+    setBeneficio(null)
   }, [carrito])
 
   // Cotizacion de la base (precio de la barra y promociones), con espera.
@@ -266,23 +278,32 @@ export function CajaOnlineApp({
       .catch(() => {})
   }
 
-  async function cobrar(efectivoC: number, vueltoC: number) {
-    if (!cotizacion) return
-    const mp = (aCentavos(cotizacion.total) ?? 0) - efectivoC
+  // Total del cobro: el del beneficio RRPP elegido o el de la cotizacion comun.
+  const cotizacionCobro = beneficio?.cotizacion ?? cotizacion
+
+  async function cobrar(efectivoC: number, vueltoC: number, rrpp: BeneficioRrpp | null = beneficio?.rrpp ?? null) {
+    const esFree = rrpp?.tipo === "free"
+    if (!cotizacionCobro && !esFree) return
+    const mp = esFree || !cotizacionCobro ? 0 : (aCentavos(cotizacionCobro.total) ?? 0) - efectivoC
     if (mp > 0 && !mpListo) {
       setError("Mercado Pago no está configurado para esta caja: solo se puede cobrar en efectivo.")
       return
     }
     setError(null)
     setEnviando(true)
-    if (efectivoPendiente.current !== efectivoC) idPendiente.current = null
-    const id = idPendiente.current ?? nuevoId()
-    idPendiente.current = id
-    efectivoPendiente.current = efectivoC
     try {
-      const c = await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC))
+      const clave = `${efectivoC}|${JSON.stringify(rrpp)}`
+      if (efectivoPendiente.current !== clave) idPendiente.current = null
+      const id = idPendiente.current ?? nuevoId()
+      idPendiente.current = id
+      efectivoPendiente.current = clave
+      const c = rrpp
+        ? await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC), rrpp)
+        : await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC))
       setVueltoCobro(vueltoC)
       setModalCobro(false)
+      setModalRrpp(false)
+      setBeneficio(null)
       setCobro(c)
     } catch (e) {
       // 502: Mercado Pago no respondio. Se reintenta con el mismo id.
@@ -313,6 +334,7 @@ export function CajaOnlineApp({
     releer()
     setCobro(null)
     setError(null)
+    setBeneficio(null)
     if (aprobado) {
       setCarrito({})
       setPestana("cobrar")
@@ -583,7 +605,11 @@ export function CajaOnlineApp({
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <span className="tabular-nums">{formatearMonto(c.total)}</span>
-                    <Badge variant={c.estado === "approved" ? "default" : "outline"}>{ETIQUETA_ESTADO[c.estado]}</Badge>
+                    <span className="flex gap-1">
+                      {c.rrpp === "free" && <Badge variant="secondary">Free</Badge>}
+                      {(c.rrpp === "percentage" || c.rrpp === "total") && <Badge variant="secondary">Descuento</Badge>}
+                      <Badge variant={c.estado === "approved" ? "default" : "outline"}>{ETIQUETA_ESTADO[c.estado]}</Badge>
+                    </span>
                   </div>
                 </li>
               ))}
@@ -593,16 +619,48 @@ export function CajaOnlineApp({
         )}
       </main>
 
-      {cotizacion && (
+      {cotizacion && ctx.rrpp && (
+        <RrppDialog
+          abierto={modalRrpp && !cobro}
+          items={itemsDe(carrito)}
+          totalLista={cotizacion.total}
+          cotizar={api.cotizar}
+          enviando={enviando}
+          error={modalRrpp ? error : null}
+          mantenerMs={mantenerMs}
+          onCerrar={() => {
+            setModalRrpp(false)
+            setError(null)
+          }}
+          onSinDescuento={() => {
+            setBeneficio(null)
+            setModalRrpp(false)
+            setError(null)
+            setModalCobro(true)
+          }}
+          onContinuar={(rrpp, q) => {
+            setBeneficio({ rrpp, cotizacion: q })
+            setModalRrpp(false)
+            setError(null)
+            setModalCobro(true)
+          }}
+          onFree={(rrpp) => void cobrar(0, 0, rrpp)}
+        />
+      )}
+
+      {cotizacionCobro && (
         <CobrarDialog
+          // Otro total (beneficio RRPP) = el modal arranca de cero
+          key={cotizacionCobro.total}
           abierto={modalCobro && !cobro}
-          total={cotizacion.total}
+          total={cotizacionCobro.total}
           mpListo={mpListo}
           enviando={enviando}
           error={modalCobro ? error : null}
           mantenerMs={mantenerMs}
           onCerrar={() => {
             setModalCobro(false)
+            setBeneficio(null)
             setError(null)
           }}
           onCobrar={(ef, v) => void cobrar(ef, v)}
@@ -622,7 +680,8 @@ export function CajaOnlineApp({
               <Button
                 onClick={() => {
                   setError(null)
-                  setModalCobro(true)
+                  if (ctx.rrpp) setModalRrpp(true)
+                  else setModalCobro(true)
                 }}
                 disabled={enviando || cotizando || !cotizacion || !ctx.noche_abierta}
                 className="min-h-12 shrink-0 px-6 text-base"
@@ -858,8 +917,12 @@ function PantallaCobro({
         aria-label="Cobro aprobado"
         className="flex flex-col items-center gap-3 rounded-lg border border-green-600 bg-green-600/10 p-4 text-center"
       >
-        <CheckCircle2 className="size-12 text-green-600" />
-        <p className="text-2xl font-bold">Pagado · Entregá</p>
+        {cobro.rrpp === "free" ? (
+          <Gift className="size-12 text-green-600" />
+        ) : (
+          <CheckCircle2 className="size-12 text-green-600" />
+        )}
+        <p className="text-2xl font-bold">{cobro.rrpp === "free" ? "Free · Entregá" : "Pagado · Entregá"}</p>
         <p className="tabular-nums">
           {formatearMonto(cobro.total)}
           {cobro.ticket && <span className="text-muted-foreground"> · {cobro.ticket}</span>}

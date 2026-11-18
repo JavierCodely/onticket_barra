@@ -17,7 +17,7 @@ export type ErrorBase = { code: string; message: string }
 export type Persona = {
   id: string
   full_name: string
-  role: "cashier" | "cashier_rrpp" | "bartender" | "club_admin" | "cashier_online"
+  role: "cashier" | "cashier_rrpp" | "bartender" | "club_admin" | "cashier_online" | "cashier_online_rrpp"
   active: boolean
   username: string | null
   email: string | null
@@ -54,7 +54,7 @@ function publica(p: Persona) {
 
 export function crearHandler(deps: Dependencias) {
   return conErrorInterno("admin-update-user", deps.origenPanel, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origenPanel)
+    const cors = corsHeaders(deps.origenPanel, req)
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)
@@ -86,7 +86,10 @@ export function crearHandler(deps: Dependencias) {
     const actual = await deps.obtenerPersona(club_id, user_id)
     if (!actual) return json({ error: "Esa persona no es de este club.", code: "no_encontrado" }, 404, cors)
 
-    if (cambios.role && (actual.role === "club_admin" || actual.role === "cashier_online")) {
+    if (
+      cambios.role &&
+      (actual.role === "club_admin" || actual.role === "cashier_online" || actual.role === "cashier_online_rrpp")
+    ) {
       return json(
         { error: actual.role === "club_admin" ? "El rol de un encargado no se cambia. Crea otro usuario." : "El rol de una Caja online no se cambia. Crea otro usuario.", code: "invalido", errores: { role: "No se cambia." } },
         400,

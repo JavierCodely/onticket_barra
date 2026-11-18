@@ -13,9 +13,11 @@ export type PedidoPosnet = {
   pin: string
 }
 
-// Encargado (panel) y Caja online (cobra con QR de Mercado Pago, archivo
-// 29): entran con email y contrasena de Supabase Auth.
-export type RolConEmail = "club_admin" | "cashier_online"
+// Encargado (panel), Caja online (cobra con QR de Mercado Pago, archivo
+// 29) y Caja online RRPP (archivo 33: free y descuento): entran con email y
+// contrasena de Supabase Auth.
+export type RolConEmail = "club_admin" | "cashier_online" | "cashier_online_rrpp"
+const ROLES_CON_EMAIL: readonly string[] = ["club_admin", "cashier_online", "cashier_online_rrpp"]
 
 export type PedidoClubAdmin = {
   club_id: string
@@ -34,17 +36,22 @@ export type ResultadoValidacion =
 const REGEX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const REGEX_USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-// PIN de 6 a 8 digitos. El hash del PIN viaja al posnet para validar sin
-// conexion, asi que un PIN corto se adivina rapido fuera de linea.
-const REGEX_PIN = /^\d{6,8}$/
+// PIN de 6 a 12 letras o numeros (distingue mayusculas). El hash del PIN
+// viaja al posnet para validar sin conexion, asi que un PIN corto se
+// adivina rapido fuera de linea. Mismo formato en admin-reset-pin y pos-login.
+export const REGEX_PIN = /^[A-Za-z0-9]{6,12}$/
+export const MENSAJE_PIN = "El PIN debe tener entre 6 y 12 letras o numeros."
 const LARGO_MINIMO_PASSWORD = 8
 
-// "111111", "123456" o "987654": faciles de adivinar.
+// "111111", "aaaaaa", "123456", "987654" o "abcdef": faciles de adivinar.
 export function esPinTrivial(pin: string): boolean {
-  if (/^(\d)\1+$/.test(pin)) return true
-  const digitos = [...pin].map(Number)
-  const pasos = digitos.slice(1).map((d, i) => d - digitos[i])
-  return pasos.every((p) => p === 1) || pasos.every((p) => p === -1)
+  const p = pin.toLowerCase()
+  if (/^(.)\1+$/.test(p)) return true
+  // Escaleras de numeros o de letras: 123456, 987654, abcdef, zyxwvu.
+  if (!/^(\d+|[a-z]+)$/.test(p)) return false
+  const codigos = [...p].map((c) => c.charCodeAt(0))
+  const pasos = codigos.slice(1).map((c, i) => c - codigos[i])
+  return pasos.every((x) => x === 1) || pasos.every((x) => x === -1)
 }
 
 function texto(valor: unknown): string {
@@ -73,7 +80,7 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
       errores.username = "Usuario: 3 a 32 caracteres; minusculas, numeros, punto, guion o guion bajo."
     }
     if (!REGEX_PIN.test(pin)) {
-      errores.pin = "El PIN debe tener entre 6 y 8 digitos."
+      errores.pin = MENSAJE_PIN
     } else if (esPinTrivial(pin)) {
       errores.pin = "El PIN es demasiado facil de adivinar."
     }
@@ -81,7 +88,7 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
     return { ok: true, pedido: { club_id, full_name, role: role as RolPosnet, username, pin } }
   }
 
-  if (role === "club_admin" || role === "cashier_online") {
+  if (ROLES_CON_EMAIL.includes(role)) {
     const email = texto(c.email).trim().toLowerCase()
     const password = texto(c.password)
     if (!REGEX_EMAIL.test(email)) errores.email = "Email invalido."
@@ -92,6 +99,6 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
     return { ok: true, pedido: { club_id, full_name, role: role as RolConEmail, email, password } }
   }
 
-  errores.role = "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online o club_admin."
+  errores.role = "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online, cashier_online_rrpp o club_admin."
   return { ok: false, errores }
 }

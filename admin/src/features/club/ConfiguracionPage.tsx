@@ -17,12 +17,14 @@ type Props = {
   paleta: CodigoPaleta
   // Avisa al panel para que cambie los colores en el momento.
   onCambio: (paleta: CodigoPaleta) => void
+  // Administrador de plataforma: solo el conecta la cuenta de Mercado Pago (archivo 32).
+  esAdministrador?: boolean
 }
 
 // Configuracion del club (club_settings): la paleta de colores del panel
 // (al entrar a otro club, el panel toma la de ese club) y el tope por
 // noche de cada Caja RRPP.
-export function ConfiguracionPage({ client, clubId, paleta, onCambio }: Props) {
+export function ConfiguracionPage({ client, clubId, paleta, onCambio, esAdministrador = false }: Props) {
   const [guardando, setGuardando] = useState<CodigoPaleta | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [guardada, setGuardada] = useState(false)
@@ -105,7 +107,7 @@ export function ConfiguracionPage({ client, clubId, paleta, onCambio }: Props) {
       </section>
 
       <TopeRrpp key={clubId} client={client} clubId={clubId} />
-      <MercadoPagoConfig key={`mp-${clubId}`} client={client} clubId={clubId} />
+      <MercadoPagoConfig key={`mp-${clubId}`} client={client} clubId={clubId} puedeConectar={esAdministrador} />
     </div>
   )
 }

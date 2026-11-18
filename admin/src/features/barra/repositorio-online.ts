@@ -42,8 +42,10 @@ export class SesionVencida extends Error {
 
 // Regla de negocio (422): el mensaje es para quien esta en la barra.
 export class RechazoBarra extends Error {
-  constructor(mensaje: string) {
+  readonly codigo: string | null
+  constructor(mensaje: string, codigo: string | null = null) {
     super(mensaje)
+    this.codigo = codigo
     this.name = "RechazoBarra"
   }
 }
@@ -100,7 +102,10 @@ export function crearRepositorioOnline(
     }
     const datos = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (res.status === 422 || res.status === 400) {
-      throw new RechazoBarra(typeof datos.error === "string" ? datos.error : "No se pudo registrar.")
+      throw new RechazoBarra(
+        typeof datos.error === "string" ? datos.error : "No se pudo registrar.",
+        typeof datos.code === "string" ? datos.code : null,
+      )
     }
     if (!res.ok) throw new Error(`barra respondio ${res.status}`)
     return datos as T

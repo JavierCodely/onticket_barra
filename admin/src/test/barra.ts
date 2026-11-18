@@ -21,7 +21,7 @@ import type {
   RecargaNoche,
   RepositorioBarra,
 } from "@/features/barra/repositorio"
-import { SinConexion } from "@/features/barra/repositorio-online"
+import { RechazoBarra, SinConexion } from "@/features/barra/repositorio-online"
 import type { SesionBarra } from "@/features/barra/sesion"
 
 type LlaveVector = LlaveQrPublica & { nombre: string; private_key_solo_prueba: string }
@@ -129,6 +129,8 @@ export type DatosRepo = {
   escaneosNoche?: EscaneoNoche[]
   // Simula la barra sin internet: toda llamada al servidor falla.
   sinConexion?: boolean
+  // Simula que el servidor no acepta la firma del ticket (422 ticket_invalido).
+  servidorRechazaTicket?: boolean
 }
 
 export type RetiroGuardado = PedidoRetiro & { location_id: string; venta_conocida: boolean }
@@ -176,6 +178,7 @@ export function repoEnMemoria(d: DatosRepo = {}): RepoEnMemoria {
     hayNocheAbierta: async () => d.noche ?? true,
     retirar: async (p) => {
       await online()
+      if (d.servidorRechazaTicket) throw new RechazoBarra("Ticket inválido: firma_invalida.", "ticket_invalido")
       const venta = d.ventas?.find((v) => v.id === p.sale_id) ?? null
       const conocida = venta !== null
       const mismo = retirosGuardados.find((r) => r.id === p.id)

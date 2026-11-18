@@ -11,12 +11,14 @@ export function BotonMantener({
   ms = 3000,
   disabled = false,
   cargando = false,
+  textoCargando = "Cobrando…",
   children,
 }: {
   onConfirmar: () => void
   ms?: number
   disabled?: boolean
   cargando?: boolean
+  textoCargando?: string
   children: React.ReactNode
 }) {
   const [progreso, setProgreso] = useState(0)
@@ -83,7 +85,7 @@ export function BotonMantener({
       <span className="relative flex items-center gap-2">
         {cargando ? (
           <>
-            <Loader2 className="size-5 animate-spin" aria-hidden /> Cobrando…
+            <Loader2 className="size-5 animate-spin" aria-hidden /> {textoCargando}
           </>
         ) : manteniendo ? (
           "Mantené apretado…"

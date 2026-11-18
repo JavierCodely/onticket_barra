@@ -8,6 +8,7 @@ const JUAN = "30000000-0000-0000-0000-000000000001"
 const LOLA = "30000000-0000-0000-0000-000000000002"
 const ENCARGADO = "30000000-0000-0000-0000-000000000004"
 const OLGA = "30000000-0000-0000-0000-0000000000d1"
+const RITA = "30000000-0000-0000-0000-0000000000e1"
 
 const PERSONAS: Record<string, Persona> = {
   [JUAN]: { id: JUAN, full_name: "Juan", role: "cashier", active: true, username: "juan", email: null, auth_user_id: null },
@@ -29,6 +30,15 @@ const PERSONAS: Record<string, Persona> = {
     username: null,
     email: "olga@test.com",
     auth_user_id: "auth-olga",
+  },
+  [RITA]: {
+    id: RITA,
+    full_name: "Rita",
+    role: "cashier_online_rrpp",
+    active: true,
+    username: null,
+    email: "rita@test.com",
+    auth_user_id: "auth-rita",
   },
 }
 
@@ -108,6 +118,14 @@ Deno.test("el rol de una Caja online no se cambia (ni a cajero ni a barra)", asy
   assertEquals(reg.updates, [])
   const nombre = await handler(pedido({ club_id: CLUB, user_id: OLGA, full_name: "Olga B" }))
   assertEquals(nombre.status, 200, "el nombre si se cambia")
+})
+
+Deno.test("el rol de una Caja online RRPP no se cambia", async () => {
+  const { handler, reg } = armar()
+  for (const role of ["cashier", "cashier_rrpp", "bartender"]) {
+    assertEquals((await handler(pedido({ club_id: CLUB, user_id: RITA, role }))).status, 400)
+  }
+  assertEquals(reg.updates, [])
 })
 
 Deno.test("nadie se desactiva a si mismo", async () => {

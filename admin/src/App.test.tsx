@@ -43,7 +43,9 @@ describe("App", () => {
   })
 
   it("con sesion existente muestra el panel con su menu y permite cerrar sesion", async () => {
-    const { client, signOut } = crearClienteFalso(SESION_DE_PRUEBA)
+    const { client, signOut } = crearClienteFalso(SESION_DE_PRUEBA, {
+      platform_admins: [{ data: { id: "admin-1" }, error: null }],
+    })
     render(<App client={client} />)
 
     expect(await screen.findByRole("list", { name: "Menú de Plataforma" })).toBeInTheDocument()

@@ -42,6 +42,8 @@ export type ProductoCaja = {
 }
 
 export type ContextoCaja = {
+  // Caja online RRPP (archivo 33): da free o descuento sobre todo el carrito
+  rrpp: boolean
   persona: string
   club: string
   caja: string
@@ -56,6 +58,8 @@ export type ContextoCaja = {
 
 export type Cotizacion = {
   total: string
+  // Total a precio de lista (solo con beneficio RRPP)
+  lista?: string | null
   lineas: {
     producto: string
     nombre: string
@@ -63,9 +67,16 @@ export type Cotizacion = {
     precio: string
     descuento: string
     promocion: string | null
+    // free, percentage o fixed (beneficio RRPP de la linea)
+    rrpp?: string | null
     total: string
   }[]
 }
+
+// Beneficio RRPP sobre todo el carrito: free ($0), % o precio fijo (lo que
+// se cobra por el carrito). La base cotiza, controla el costo y el tope.
+export type TipoBeneficio = "free" | "percentage" | "total"
+export type BeneficioRrpp = { tipo: TipoBeneficio; valor: string | null; motivo: string }
 
 export type EstadoCobro = "pending" | "approved" | "canceled" | "expired" | "amount_mismatch"
 
@@ -89,6 +100,7 @@ export type Cobro = {
   pagoTardio: boolean
   creado: string
   ticket: string | null
+  rrpp?: TipoBeneficio | null
   lineas: { nombre: string; cantidad: number; total: string }[]
 }
 
@@ -117,8 +129,8 @@ export class RechazoCaja extends Error {
 
 export type ApiCajaOnline = {
   contexto: () => Promise<ContextoCaja>
-  cotizar: (items: Item[]) => Promise<Cotizacion>
-  cobrar: (id: string, items: Item[], efectivo: string) => Promise<Cobro>
+  cotizar: (items: Item[], rrpp?: BeneficioRrpp | null) => Promise<Cotizacion>
+  cobrar: (id: string, items: Item[], efectivo: string, rrpp?: BeneficioRrpp | null) => Promise<Cobro>
   estado: (id: string) => Promise<Cobro>
   cancelar: (id: string) => Promise<Cobro>
   cobros: () => Promise<Cobro[]>
@@ -165,6 +177,7 @@ export function crearApiCajaOnline(config: ConfigApi): ApiCajaOnline {
     contexto: async () => {
       const d = await pedir<ContextoCaja & { ok: true }>({ accion: "contexto" })
       return {
+        rrpp: d.rrpp === true,
         persona: d.persona,
         club: d.club,
         caja: d.caja,
@@ -181,9 +194,10 @@ export function crearApiCajaOnline(config: ConfigApi): ApiCajaOnline {
         promociones: Array.isArray(d.promociones) ? d.promociones : [],
       }
     },
-    cotizar: async (items) => (await pedir<{ cotizacion: Cotizacion }>({ accion: "cotizar", items })).cotizacion,
-    cobrar: async (id, items, efectivo) =>
-      (await pedir<{ cobro: Cobro }>({ accion: "cobrar", id, items, efectivo })).cobro,
+    cotizar: async (items, rrpp) =>
+      (await pedir<{ cotizacion: Cotizacion }>({ accion: "cotizar", items, ...(rrpp ? { rrpp } : {}) })).cotizacion,
+    cobrar: async (id, items, efectivo, rrpp) =>
+      (await pedir<{ cobro: Cobro }>({ accion: "cobrar", id, items, efectivo, ...(rrpp ? { rrpp } : {}) })).cobro,
     estado: async (id) => (await pedir<{ cobro: Cobro }>({ accion: "estado", id })).cobro,
     cancelar: async (id) => (await pedir<{ cobro: Cobro }>({ accion: "cancelar", id })).cobro,
     cobros: async () => (await pedir<{ cobros: Cobro[] }>({ accion: "cobros" })).cobros,

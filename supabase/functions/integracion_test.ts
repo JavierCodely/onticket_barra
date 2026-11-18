@@ -16,6 +16,8 @@ import { codigoError } from "./_shared/db.ts"
 import * as cajaOnline from "./caja-online/consultas.ts"
 import * as mpCuenta from "./mp-cuenta/consultas.ts"
 import type { OrdenMP } from "./_shared/mercadopago.ts"
+import { ed25519 } from "npm:@noble/curves@1.8.1/ed25519"
+import { base64urlABytes } from "./_shared/ticket_qr.ts"
 
 const URL = Deno.env.get("ONTICKET_TEST_DB_URL")
 
@@ -299,12 +301,60 @@ Deno.test({
       })
 
       const VENTA3 = "61000000-0000-0000-0000-000000000030"
+      // Ticket firmado de verdad con la llave de la Caja 1 (la de Juan): cuerpo
+      // OT1 (qr/FORMATO.md, 3.3) || firma Ed25519, en base64url.
+      const deCaja = (await llavesPrivadas(base, CLUB, JUAN))[0]
+      const hexDe = (u: string) => u.replace(/-/g, "")
+      const bytesDe = (hex: string) => Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)))
+      const uint48 = (n: number) => bytesDe(n.toString(16).padStart(12, "0"))
+      const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+      const firmar = (venta: string, numero: string, club = CLUB, caja = CAJA1) => {
+        const partes = [
+          bytesDe(hexDe(deCaja.key_id) + hexDe(club) + hexDe(venta) + hexDe(caja)),
+          uint48(Date.parse("2026-11-17T04:00:00Z")),
+          uint48(500000),
+          Uint8Array.of(numero.length),
+          new TextEncoder().encode(numero),
+          Uint8Array.of(1),
+          bytesDe(hexDe(CORONA)),
+          Uint8Array.of(0, 1),
+        ]
+        const cuerpo = new Uint8Array(partes.reduce((n, x) => n + x.length, 0))
+        partes.reduce((o, x) => (cuerpo.set(x, o), o + x.length), 0)
+        const etiqueta = new TextEncoder().encode("onticket-qr-v1/firma")
+        const mensaje = new Uint8Array([...etiqueta, ...cuerpo])
+        const firma = ed25519.sign(mensaje, base64urlABytes(deCaja.private_key)!)
+        return b64(new Uint8Array([...cuerpo, ...firma]))
+      }
       const retiroDe = (venta: string, numero: string) => ({
-        sale_id: venta, qr_cash_register_id: CAJA1, qr_ticket_number: numero, qr_total: "5000.00",
-        qr_created_at: "2026-11-17T01:00:00-03:00", qr_items: `[{"product_id":"${CORONA}","quantity":1}]`,
-        qr_key_id: "e0000000-0000-0000-0000-0000000000ff", occurred_at: "2026-11-17T01:05:00-03:00",
-        // Lo que manda el aparato y decide el servidor:
+        sale_id: venta, qr_firmado: firmar(venta, numero), occurred_at: "2026-11-17T01:05:00-03:00",
+        // Lo que manda el aparato y decide el servidor (sale del ticket firmado o de la sesion):
+        qr_cash_register_id: "otra", qr_total: "1.00", qr_ticket_number: "X", qr_key_id: "e0000000-0000-0000-0000-0000000000ff",
         sale_known_at_scan: 1, scanned_by_user_id: JUAN, location_id: "otra",
+      })
+
+      await t.step("barra online: sin ticket firmado por una caja del club no se registra el retiro", async () => {
+        const VENTA9 = "61000000-0000-0000-0000-000000000099"
+        const valido = retiroDe(VENTA9, "C1-000099")
+        const alterado = valido.qr_firmado.slice(0, 40) + (valido.qr_firmado[40] === "A" ? "B" : "A") + valido.qr_firmado.slice(41)
+        const casos: [string, Record<string, unknown>][] = [
+          ["sin qr_firmado", { sale_id: VENTA9, occurred_at: valido.occurred_at }],
+          ["firma alterada", { ...valido, qr_firmado: alterado }],
+          ["otra venta que la del ticket", { ...valido, sale_id: VENTA3 }],
+          ["contenido de otro club", { ...valido, qr_firmado: firmar(VENTA9, "C1-000099", "c0000000-0000-0000-0000-0000000000ff") }],
+          ["caja distinta de la de la llave", { ...valido, qr_firmado: firmar(VENTA9, "C1-000099", CLUB, VENTA9) }],
+        ]
+        for (const [nombre, datos] of casos) {
+          let codigo = ""
+          try {
+            await barraSql.retirar(base, enBarra, "64000000-0000-0000-0000-000000000090", datos)
+          } catch (e) {
+            codigo = (e as { codigo?: string }).codigo ?? String(e)
+          }
+          assertEquals(codigo, "ticket_invalido", nombre)
+        }
+        const [{ n }] = await sql("SELECT count(*)::int AS n FROM public.bar_redemptions WHERE sale_id IN ($1, $2)", [VENTA9, VENTA3])
+        assertEquals(n, 0)
       })
 
       await t.step("barra online: la caja vendio sin internet -> Sin conexion, guardado con el UUID de la venta", async () => {
@@ -320,6 +370,14 @@ Deno.test({
         assertEquals(filas.map((f) => [f.scanned_by_user_id, f.location_id, f.sale_known_at_scan, f.con_noche]), [
           [PEDRO, BARRA, false, true],
         ])
+        // Los datos del QR salen del ticket firmado, no de lo que mando el aparato
+        const [qr] = await sql(
+          `SELECT qr_cash_register_id, qr_total::text AS total, qr_ticket_number, qr_key_id, qr_items
+             FROM public.bar_redemptions WHERE sale_id = $1`,
+          [VENTA3],
+        )
+        assertEquals([qr.qr_cash_register_id, qr.total, qr.qr_ticket_number, qr.qr_key_id], [CAJA1, "5000.00", "C1-000030", deCaja.key_id])
+        assertEquals(qr.qr_items, [{ product_id: CORONA, quantity: 1 }])
         // Otra barra (u otro escaneo) del mismo ticket: Ya retirado, nada se registra
         const otra = await barraSql.retirar(base, enBarra, "64000000-0000-0000-0000-000000000002", retiroDe(VENTA3, "C1-000030"))
         assertEquals(otra.resultado, "ya_retirado")
@@ -484,6 +542,12 @@ Deno.test({
         }
         // Una orden de otra caja de Mercado Pago no se aplica
         assertEquals(await cajaOnline.aplicarOrden(base, CLUB, { ...orden, externalPosId: "OTRA" }), null)
+        // Ni sin caja, ni de otra cuenta, ni por otro monto (revision de seguridad B1)
+        assertEquals(await cajaOnline.aplicarOrden(base, CLUB, { ...orden, externalPosId: null }), null)
+        assertEquals(await cajaOnline.aplicarOrden(base, CLUB, { ...orden, userId: "999999" }), null)
+        assertEquals(await cajaOnline.aplicarOrden(base, CLUB, { ...orden, totalAmount: "100.00" }), null)
+        const [{ estado: sigue }] = await sql("SELECT status AS estado FROM public.online_charges WHERE id = $1", [ID])
+        assertEquals(sigue, "pending")
         // Webhook y consulta de la caja al mismo tiempo, por conexiones distintas
         const otra = conectar(URL as string)
         try {
@@ -506,6 +570,31 @@ Deno.test({
         assertEquals(pagos, 2)
         const cobros = await cajaOnline.cobrosDeLaNoche(base, olga!)
         assertEquals([cobros.length, cobros[0].ticket], [1, "OL-000001"])
+        assertEquals(olga!.esRrpp, false)
+
+        // Caja online RRPP (archivo 33) en la misma caja: free sin pago ni orden de Mercado Pago
+        const RITA_AUTH = "dddddddd-0000-0000-0000-0000000000e1"
+        await base.transaccion(async (tx) => {
+          await tx.consulta("RESET ROLE")
+          await tx.consulta("INSERT INTO auth.users (id, email) VALUES ($1, 'rita@test.com')", [RITA_AUTH])
+        })
+        await sql(
+          `INSERT INTO public.users (id, club_id, full_name, role, email, auth_user_id)
+           VALUES ('30000000-0000-0000-0000-0000000000e1', $1, 'Rita', 'cashier_online_rrpp', 'rita@test.com', $2)`,
+          [CLUB, RITA_AUTH],
+        )
+        await sql("INSERT INTO public.staff_assignments (club_id, user_id, cash_register_id) VALUES ($1, '30000000-0000-0000-0000-0000000000e1', $2)", [CLUB, CAJA2])
+        const rita = await cajaOnline.cajeroDe(base, RITA_AUTH)
+        assertEquals(rita?.esRrpp, true)
+        assertEquals((await cajaOnline.contexto(base, rita!)).rrpp, true)
+        const free = { tipo: "free" as const, valor: null, motivo: "Cumple" }
+        const qf = await cajaOnline.cotizar(base, rita!, [{ product_id: HEINEKEN, quantity: 1 }], free)
+        assertEquals([Number(qf.total), qf.lineas[0].rrpp], [0, "free"])
+        const IDF = "e0000000-0000-0000-0000-0000000000a2"
+        const cf = await cajaOnline.crearCobro(base, rita!, IDF, [{ product_id: HEINEKEN, quantity: 1 }], "0", free)
+        assertEquals([cf.estado, Number(cf.total), cf.rrpp, cf.orden], ["approved", 0, "free", null])
+        const [vf] = await sql("SELECT is_rrpp, rrpp_free_cost::text AS costo FROM public.v_sales_list WHERE id = $1", [IDF])
+        assertEquals([vf.is_rrpp, Number(vf.costo) > 0], [true, true])
       })
 
       await t.step("auditoria y secretos: las privadas solo estan en Vault", async () => {

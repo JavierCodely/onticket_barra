@@ -12,7 +12,9 @@
 // demas lo decide el servidor en un solo paso (Edge Function barra).
 import { camposRetiro, verificarYDescifrar, type MotivoRechazo, type TicketVerificado } from "@/lib/qr"
 import type { RepositorioBarra, RetiroPrevio } from "./repositorio"
+import { RechazoBarra } from "./repositorio-online"
 import type { SesionBarra } from "./sesion"
+import { nuevoUuid } from "@/lib/uuid"
 
 export const MENSAJE_MOTIVO: Record<MotivoRechazo, string> = {
   formato: "No es un ticket de Onticket o el QR está dañado.",
@@ -25,6 +27,9 @@ export const MENSAJE_MOTIVO: Record<MotivoRechazo, string> = {
   caja_distinta: "El ticket dice ser de una caja pero lo firmó otra: puede ser falso.",
   llave_retirada: "El ticket se firmó con una llave dada de baja hace más de 48 horas.",
 }
+
+export const MENSAJE_SERVIDOR =
+  "El servidor no aceptó la firma del ticket: no es de una caja de este club o está alterado. No entregues."
 
 export type ResumenTicket = {
   saleId: string
@@ -70,7 +75,7 @@ async function resumir(t: TicketVerificado, repo: RepositorioBarra): Promise<Res
 
 export async function procesarEscaneo(texto: string, ctx: ContextoEscaneo): Promise<ResultadoEscaneo> {
   const ahora = ctx.ahora ?? (() => new Date())
-  const nuevoId = ctx.nuevoId ?? (() => crypto.randomUUID())
+  const nuevoId = ctx.nuevoId ?? nuevoUuid
   const { sesion, repo } = ctx
 
   const verificar = async () =>
@@ -90,7 +95,17 @@ export async function procesarEscaneo(texto: string, ctx: ContextoEscaneo): Prom
   const t = r.ticket
   const ticket = await resumir(t, repo)
   const retiroId = nuevoId()
-  const res = await repo.retirar({ id: retiroId, ...camposRetiro(t), occurred_at: ahora().toISOString() })
+  let res
+  try {
+    res = await repo.retirar({ id: retiroId, ...camposRetiro(t), occurred_at: ahora().toISOString() })
+  } catch (e) {
+    // El servidor vuelve a verificar la firma con la llave publica de la caja
+    // (revision de seguridad A1). Si no la acepta, no se registro nada.
+    if (e instanceof RechazoBarra && e.codigo === "ticket_invalido") {
+      return { tipo: "invalido", motivo: "firma_invalida", mensaje: MENSAJE_SERVIDOR }
+    }
+    throw e
+  }
   if (res.resultado === "ya_retirado") {
     return { tipo: "ya_retirado", ticket, previo: res.previo, ventaConocida: res.venta_conocida }
   }

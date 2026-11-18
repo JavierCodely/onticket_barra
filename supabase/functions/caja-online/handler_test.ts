@@ -17,7 +17,9 @@ const OLGA: Cajero = {
   barraId: "10000000-0000-0000-0000-00000000000a",
   barra: "Barra A",
   posMp: "CAJA1",
+  esRrpp: false,
 }
+const RITA: Cajero = { ...OLGA, nombre: "Rita", esRrpp: true }
 
 function cobro(extra: Partial<Cobro> = {}): Cobro {
   return {
@@ -33,6 +35,7 @@ function cobro(extra: Partial<Cobro> = {}): Cobro {
     posMp: "CAJA1",
     creado: "2026-11-17T03:00:00.000Z",
     ticket: null,
+    rrpp: null,
     lineas: [],
     ...extra,
   }
@@ -82,9 +85,12 @@ function armar(
     usuarioDelToken: (t) => Promise.resolve(t === "sesion" ? OLGA.authUserId : null),
     cajero: () => Promise.resolve(opciones.cajero === undefined ? OLGA : opciones.cajero),
     contexto: () => Promise.resolve({ caja: "Caja 1" }),
-    cotizar: () => Promise.resolve({ total: "7000" }),
-    crearCobro: (_c, id, items, efectivo) => {
-      r.llamadas.push(`crear ${id} ${items.length} ${efectivo}`)
+    cotizar: (_c, _items, rrpp) => {
+      r.llamadas.push(`cotizar ${rrpp ? rrpp.tipo : "-"}`)
+      return Promise.resolve({ total: "7000" })
+    },
+    crearCobro: (_c, id, items, efectivo, rrpp) => {
+      r.llamadas.push(`crear ${id} ${items.length} ${efectivo}${rrpp ? ` ${rrpp.tipo} ${rrpp.valor} ${rrpp.motivo}` : ""}`)
       return Promise.resolve(opciones.cobroCreado ?? cobro())
     },
     leerCobro: () => Promise.resolve(actual),
@@ -124,7 +130,10 @@ const ITEMS = [{ product_id: PROD, quantity: 1 }]
 
 Deno.test("validar: solo producto y cantidad; precio del aparato descartado; efectivo como monto", () => {
   const v = validarPedido({ accion: "cobrar", id: ID, items: [{ product_id: PROD, quantity: 2, unit_price: 1 }], efectivo: "2000.50" })
-  assertEquals(v, { ok: true, pedido: { accion: "cobrar", id: ID, items: [{ product_id: PROD, quantity: 2 }], efectivo: "2000.50" } })
+  assertEquals(v, {
+    ok: true,
+    pedido: { accion: "cobrar", id: ID, items: [{ product_id: PROD, quantity: 2 }], efectivo: "2000.50", rrpp: null },
+  })
   assertEquals(validarPedido({ accion: "cobrar", id: ID, items: ITEMS }).ok, true, "sin efectivo = 0")
   for (
     const malo of [
@@ -241,4 +250,58 @@ Deno.test("cancelar: cancela la orden y el cobro; si ya se pago, queda aprobado"
   const caida = armar({ mp: { cancelarOrden: () => Promise.reject(new ErrorMP(503, "x")) } })
   assertEquals((await pedir(caida.handler, { accion: "cancelar", id: ID })).status, 502)
   assertEquals(caida.r.llamadas.includes(`cancelar ${ID}`), false, "sin saber si se pago, no se cancela")
+})
+
+Deno.test("validar: beneficio RRPP (free, % o precio fijo), motivo al cobrar, free sin efectivo", () => {
+  assertEquals(validarPedido({ accion: "cotizar", items: ITEMS, rrpp: { tipo: "free" } }), {
+    ok: true,
+    pedido: { accion: "cotizar", items: ITEMS, rrpp: { tipo: "free", valor: null, motivo: "" } },
+  })
+  assertEquals(
+    validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "0", rrpp: { tipo: "percentage", valor: 50, motivo: " VIP " } }),
+    {
+      ok: true,
+      pedido: {
+        accion: "cobrar",
+        id: ID,
+        items: ITEMS,
+        efectivo: "0",
+        rrpp: { tipo: "percentage", valor: "50", motivo: "VIP" },
+      },
+    },
+  )
+  for (
+    const malo of [
+      { accion: "cobrar", id: ID, items: ITEMS, rrpp: { tipo: "free" } },
+      { accion: "cobrar", id: ID, items: ITEMS, rrpp: { tipo: "free", motivo: "   " } },
+      { accion: "cobrar", id: ID, items: ITEMS, efectivo: "100", rrpp: { tipo: "free", motivo: "x" } },
+      { accion: "cotizar", items: ITEMS, rrpp: { tipo: "percentage", valor: 120 } },
+      { accion: "cotizar", items: ITEMS, rrpp: { tipo: "percentage", valor: 0 } },
+      { accion: "cotizar", items: ITEMS, rrpp: { tipo: "total", valor: "abc" } },
+      { accion: "cotizar", items: ITEMS, rrpp: { tipo: "regalo" } },
+      { accion: "cotizar", items: ITEMS, rrpp: { tipo: "free", motivo: "x".repeat(201) } },
+    ]
+  ) assertEquals(validarPedido(malo).ok, false, JSON.stringify(malo))
+})
+
+Deno.test("RRPP: una Caja online comun no da free ni descuentos (403, no cotiza ni cobra)", async () => {
+  const { handler, r } = armar()
+  const res = await pedir(handler, { accion: "cobrar", id: ID, items: ITEMS, rrpp: { tipo: "free", motivo: "Amigo" } })
+  assertEquals(res.status, 403)
+  assertEquals((await pedir(handler, { accion: "cotizar", items: ITEMS, rrpp: { tipo: "free" } })).status, 403)
+  assertEquals(r.llamadas, [])
+})
+
+Deno.test("RRPP: free se crea sin orden de Mercado Pago; el descuento llega a la base", async () => {
+  const free = cobro({ estado: "approved", total: "0.00", efectivo: "0.00", mercadopago: "0.00", rrpp: "free" })
+  const { handler, r } = armar({ cajero: RITA, cobroCreado: free })
+  const res = await pedir(handler, { accion: "cobrar", id: ID, items: ITEMS, rrpp: { tipo: "free", motivo: "Cumple" } })
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).cobro.rrpp, "free")
+  assertEquals(r.llamadas, [`crear ${ID} 1 0 free null Cumple`])
+  assertEquals(r.ordenesCreadas, [])
+
+  const otro = armar({ cajero: RITA })
+  assertEquals((await pedir(otro.handler, { accion: "cotizar", items: ITEMS, rrpp: { tipo: "total", valor: "5000" } })).status, 200)
+  assertEquals(otro.r.llamadas, ["cotizar total"])
 })

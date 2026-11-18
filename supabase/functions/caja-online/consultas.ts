@@ -19,9 +19,14 @@ export type Cajero = {
   barraId: string
   barra: string
   posMp: string | null
+  // Caja online RRPP (archivo 33): free y descuento; paga impuestos como la comun (archivo 34)
+  esRrpp: boolean
 }
 
 export type ItemPedido = { product_id: string; quantity: number }
+
+// Beneficio RRPP sobre todo el carrito. valor: el % o lo que se cobra (precio fijo).
+export type BeneficioRrpp = { tipo: "free" | "percentage" | "total"; valor: string | null; motivo: string }
 
 export type Cobro = {
   id: string
@@ -36,6 +41,7 @@ export type Cobro = {
   posMp: string | null
   creado: string
   ticket: string | null
+  rrpp: BeneficioRrpp["tipo"] | null
   lineas: { nombre: string; cantidad: number; total: string }[]
 }
 
@@ -59,6 +65,7 @@ export async function cajeroDe(base: Base, authUserId: string): Promise<Cajero |
     barraId: String(r.location_id),
     barra: String(r.location_name),
     posMp: texto(r.mp_external_pos_id),
+    esRrpp: r.is_rrpp === true,
   }
 }
 
@@ -76,7 +83,7 @@ export async function credenciales(base: Base, clubId: string): Promise<Credenci
 
 const COLUMNAS = `c.id, c.status, c.total::text AS total, c.cash_amount::text AS cash_amount,
   c.mp_amount::text AS mp_amount, c.mp_order_id, c.mp_qr_data, c.expires_at, c.late_payment,
-  c.mp_external_pos_id, c.created_at, c.items, s.ticket_number`
+  c.mp_external_pos_id, c.created_at, c.items, c.rrpp_kind, s.ticket_number`
 
 function aCobro(r: Fila): Cobro {
   const items = Array.isArray(r.items) ? (r.items as Fila[]) : []
@@ -93,6 +100,7 @@ function aCobro(r: Fila): Cobro {
     posMp: texto(r.mp_external_pos_id),
     creado: iso(r.created_at),
     ticket: texto(r.ticket_number),
+    rrpp: texto(r.rrpp_kind) as Cobro["rrpp"],
     lineas: items.map((l) => ({
       nombre: String(l.product_name ?? ""),
       cantidad: Number(l.quantity),
@@ -164,6 +172,7 @@ export async function contexto(base: Base, c: Cajero) {
     return {
       persona: c.nombre,
       club: c.club,
+      rrpp: c.esRrpp,
       caja: c.caja,
       barra: c.barra,
       noche_abierta: noche.length > 0,
@@ -197,14 +206,26 @@ export async function contexto(base: Base, c: Cajero) {
   })
 }
 
-export async function cotizar(base: Base, c: Cajero, items: ItemPedido[]) {
+// Con beneficio RRPP (archivo 33) cotiza private.online_rrpp_quote: lista
+// de la barra sin promociones y el free, % o precio fijo en cada linea.
+export async function cotizar(base: Base, c: Cajero, items: ItemPedido[], rrpp: BeneficioRrpp | null = null) {
   const f = await base.transaccion((tx) =>
-    tx.consulta("SELECT private.online_quote($1, $2, $3::text::jsonb) AS q", [c.clubId, c.cajaId, JSON.stringify(items)])
+    rrpp
+      ? tx.consulta("SELECT private.online_rrpp_quote($1, $2, $3::text::jsonb, $4, $5::numeric) AS q", [
+        c.clubId,
+        c.cajaId,
+        JSON.stringify(items),
+        rrpp.tipo,
+        rrpp.valor,
+      ])
+      : tx.consulta("SELECT private.online_quote($1, $2, $3::text::jsonb) AS q", [c.clubId, c.cajaId, JSON.stringify(items)])
   )
-  const q = f[0].q as { lines: Fila[]; total: unknown }
+  const q = f[0].q as { lines: Fila[]; total: unknown; list_total?: unknown }
   return {
     total: String(q.total),
+    lista: q.list_total === undefined ? null : String(q.list_total),
     lineas: q.lines.map((l) => ({
+      rrpp: texto(l.rrpp_kind),
       producto: String(l.product_id),
       nombre: String(l.product_name),
       cantidad: Number(l.quantity),
@@ -217,14 +238,19 @@ export async function cotizar(base: Base, c: Cajero, items: ItemPedido[]) {
 }
 
 // Crea el cobro (o devuelve el mismo si se reintenta con el mismo id).
-export async function crearCobro(base: Base, c: Cajero, id: string, items: ItemPedido[], efectivo: string) {
+export async function crearCobro(
+  base: Base,
+  c: Cajero,
+  id: string,
+  items: ItemPedido[],
+  efectivo: string,
+  rrpp: BeneficioRrpp | null = null,
+) {
   await base.transaccion((tx) =>
-    tx.consulta("SELECT x.id FROM private.online_charge_create($1, $2, $3::text::jsonb, $4::numeric) x", [
-      id,
-      c.authUserId,
-      JSON.stringify(items),
-      efectivo,
-    ])
+    tx.consulta(
+      "SELECT x.id FROM private.online_charge_create($1, $2, $3::text::jsonb, $4::numeric, $5, $6::numeric, $7) x",
+      [id, c.authUserId, JSON.stringify(items), efectivo, rrpp?.tipo ?? null, rrpp?.valor ?? null, rrpp?.motivo ?? null],
+    )
   )
   return (await leerCobro(base, c.clubId, id, c.userId)) as Cobro
 }
@@ -247,16 +273,52 @@ const ESTADOS_FINALES = new Set(["processed", "canceled", "expired", "refunded"]
 
 // Aplica la orden LEIDA DE LA API de Mercado Pago (nunca el cuerpo de un
 // aviso). El cobro es el de external_reference, del club. null si no cambia.
+// Por que una orden no corresponde a su cobro (null = corresponde).
+export function ordenNoCoincide(
+  orden: OrdenMP,
+  cobro: { posExterno: string | null; monto: string | null; collectorId: string | null },
+): string | null {
+  if (!orden.externalPosId || !cobro.posExterno || orden.externalPosId !== cobro.posExterno) return "caja"
+  if (!orden.userId || !cobro.collectorId || orden.userId !== cobro.collectorId) return "cuenta"
+  const c1 = enCentavos(orden.totalAmount)
+  const c2 = enCentavos(cobro.monto)
+  if (c1 === null || c2 === null || c1 !== c2) return "monto"
+  return null
+}
+
+function enCentavos(v: string | null): number | null {
+  if (!v || !/^\d{1,10}(\.\d{1,2})?$/.test(v)) return null
+  const [e, d = ""] = v.split(".")
+  return Number(e) * 100 + Number(d.padEnd(2, "0"))
+}
+
 export async function aplicarOrden(base: Base, clubId: string, orden: OrdenMP): Promise<Cobro | null> {
   const id = orden.externalReference
   if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
   if (!ESTADOS_FINALES.has(orden.status)) return null
   const f = await base.transaccion((tx) =>
-    tx.consulta("SELECT mp_external_pos_id FROM public.online_charges WHERE id = $1 AND club_id = $2", [id, clubId])
+    tx.consulta(
+      `SELECT c.mp_external_pos_id, c.mp_amount::text AS mp_amount, a.collector_id
+         FROM public.online_charges c
+         LEFT JOIN public.mp_accounts a ON a.club_id = c.club_id AND a.active
+        WHERE c.id = $1 AND c.club_id = $2`,
+      [id, clubId],
+    )
   )
   if (!f.length) return null
-  // La orden tiene que ser de la caja de Mercado Pago del cobro.
-  if (orden.externalPosId && f[0].mp_external_pos_id && orden.externalPosId !== f[0].mp_external_pos_id) return null
+  // La orden tiene que ser del cobro de verdad (revision de seguridad B1):
+  // de la caja de Mercado Pago del cobro, por el monto del QR y de la cuenta
+  // conectada del club. Sin alguno de esos datos no se aplica (el cobro queda
+  // pendiente y aparece en v_online_charge_issues como stale_pending).
+  const motivo = ordenNoCoincide(orden, {
+    posExterno: texto(f[0].mp_external_pos_id),
+    monto: texto(f[0].mp_amount),
+    collectorId: texto(f[0].collector_id),
+  })
+  if (motivo) {
+    console.error("caja-online: orden que no coincide con su cobro", motivo)
+    return null
+  }
   await base.transaccion((tx) =>
     tx.consulta("SELECT x.id FROM private.online_charge_settle($1, $2, $3, $4, $5, $6, $7::numeric) x", [
       id,

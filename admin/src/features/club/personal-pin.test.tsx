@@ -42,7 +42,7 @@ describe("Personal: cambiar PIN", () => {
     const dialogo = await abrir(falso, "Lucía")
     expect(within(await filaLucia()).getByText("Bloqueado por intentos")).toBeInTheDocument()
     expect(dialogo).toHaveTextContent('entra como "lucia"')
-    await userEvent.type(within(dialogo).getByLabelText("PIN nuevo (6 a 8 dígitos)"), "583920")
+    await userEvent.type(within(dialogo).getByLabelText("PIN nuevo (6 a 12 letras o números)"), "583920")
     await userEvent.type(within(dialogo).getByLabelText("Repetir PIN"), "583920")
     await userEvent.click(within(dialogo).getByRole("button", { name: "Cambiar PIN" }))
     expect(await screen.findByText(/PIN de Lucía cambiado y bloqueo levantado/)).toHaveTextContent(/posnet sin conexión/)
@@ -56,14 +56,14 @@ describe("Personal: cambiar PIN", () => {
   it("valida antes de llamar: largo, trivial y que los dos coincidan", async () => {
     const falso = cliente()
     const dialogo = await abrir(falso, "Juan")
-    const pin = within(dialogo).getByLabelText("PIN nuevo (6 a 8 dígitos)")
+    const pin = within(dialogo).getByLabelText("PIN nuevo (6 a 12 letras o números)")
     const rep = within(dialogo).getByLabelText("Repetir PIN")
     const enviar = within(dialogo).getByRole("button", { name: "Cambiar PIN" })
 
-    await userEvent.type(pin, "12a34")
-    expect(pin).toHaveValue("1234")
+    await userEvent.type(pin, "1a-3 4")
+    expect(pin).toHaveValue("1a34")
     await userEvent.click(enviar)
-    expect(within(dialogo).getByText("El PIN debe tener entre 6 y 8 dígitos.")).toBeInTheDocument()
+    expect(within(dialogo).getByText("El PIN debe tener entre 6 y 12 letras o números.")).toBeInTheDocument()
 
     await userEvent.clear(pin)
     await userEvent.type(pin, "123456")
@@ -87,7 +87,7 @@ describe("Personal: cambiar PIN", () => {
     })
     const dialogo = await abrir(falso, "Juan")
     const llenar = async () => {
-      await userEvent.type(within(dialogo).getByLabelText("PIN nuevo (6 a 8 dígitos)"), "583920")
+      await userEvent.type(within(dialogo).getByLabelText("PIN nuevo (6 a 12 letras o números)"), "583920")
       await userEvent.type(within(dialogo).getByLabelText("Repetir PIN"), "583920")
       await userEvent.click(within(dialogo).getByRole("button", { name: "Cambiar PIN" }))
     }

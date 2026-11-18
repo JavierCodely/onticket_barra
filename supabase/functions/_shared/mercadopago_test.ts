@@ -107,6 +107,17 @@ Deno.test("error de la API de Orders: toma el codigo y el detalle de errors[]", 
   assertEquals(e.codigo.length <= 200, true)
 })
 
+Deno.test("cuenta de prueba: Mercado Pago la marca con el tag test_user (M2)", async () => {
+  const { f } = fetchFalso([
+    { status: 200, cuerpo: { id: 1, nickname: "TESTUSER1", site_id: "MLA", tags: ["normal", "test_user"] } },
+    { status: 200, cuerpo: { id: 2, nickname: "CLUB", site_id: "MLA", tags: "test_user" } },
+  ])
+  const mp = clienteMP("t", f)
+  assertEquals((await mp.cuenta()).esPrueba, true)
+  // tags con otra forma: no se adivina (no es prueba por eso)
+  assertEquals((await mp.cuenta()).esPrueba, false)
+})
+
 Deno.test("cuenta y caja de Mercado Pago", async () => {
   const { f, llamadas } = fetchFalso([
     { status: 200, cuerpo: { id: 123456, nickname: "CLUBA", site_id: "MLA" } },
@@ -114,7 +125,7 @@ Deno.test("cuenta y caja de Mercado Pago", async () => {
     { status: 200, cuerpo: { results: [] } },
   ])
   const mp = clienteMP("t", f)
-  assertEquals(await mp.cuenta(), { id: "123456", nickname: "CLUBA", siteId: "MLA" })
+  assertEquals(await mp.cuenta(), { id: "123456", nickname: "CLUBA", siteId: "MLA", esPrueba: false })
   assertEquals(await mp.cajaExiste("CAJA1"), true)
   assertEquals(llamadas[1].url, "https://api.mercadopago.com/pos?external_id=CAJA1")
   assertEquals(await mp.cajaExiste("CAJA2"), false)

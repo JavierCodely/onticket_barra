@@ -108,13 +108,14 @@ describe("repositorio online de la barra", () => {
       qr_created_at: "2026-11-16T02:30:00.000Z",
       qr_items: [{ product_id: CORONA, quantity: 2 }],
       qr_key_id: "k",
+      qr_firmado: "FIRMADO",
       occurred_at: "2026-11-16T03:00:00.000Z",
     })
     expect(r).toEqual({ resultado: "sin_conexion", venta_conocida: false })
     expect(pedidos[0].cuerpo).toMatchObject({
       accion: "retirar",
       id: "r1",
-      datos: { sale_id: VENTA, qr_ticket_number: "C1-000042" },
+      datos: { sale_id: VENTA, qr_ticket_number: "C1-000042", qr_firmado: "FIRMADO" },
     })
     expect(pedidos[0].cuerpo.datos).not.toHaveProperty("id")
   })

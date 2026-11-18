@@ -55,7 +55,7 @@ const ROLES_CON_PIN: readonly string[] = ["cashier", "cashier_rrpp", "bartender"
 
 export function crearHandler(deps: Dependencias) {
   return conErrorInterno("admin-reset-pin", deps.origenPanel, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origenPanel)
+    const cors = corsHeaders(deps.origenPanel, req)
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)

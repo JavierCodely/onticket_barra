@@ -2,7 +2,8 @@
 // (archivo 29; CLAUDE.md reglas 48 a 56).
 //
 // POST { accion, ... } con la sesion de Supabase Auth (email y contrasena).
-// Solo una persona con rol cashier_online, activa y con una caja activa
+// Solo una persona con rol cashier_online o cashier_online_rrpp (archivo 33:
+// free y descuento sobre todo el carrito; con impuestos desde el archivo 34), activa y con una caja activa
 // asignada: club, caja y barra salen de la base, nunca del pedido.
 //
 //   contexto  productos con el precio de su barra (sin costo), noche, cuenta de MP
@@ -18,15 +19,15 @@
 import { codigoError } from "../_shared/db.ts"
 import { conErrorInterno, corsHeaders, json, tokenBearer } from "../_shared/http.ts"
 import { centavos, type ClienteMP, ErrorMP, MINIMO_QR_CENTAVOS, type OrdenMP } from "../_shared/mercadopago.ts"
-import type { Cajero, Cobro, ItemPedido } from "./consultas.ts"
+import type { BeneficioRrpp, Cajero, Cobro, ItemPedido } from "./consultas.ts"
 import { validarPedido } from "./validar.ts"
 
 export type Dependencias = {
   usuarioDelToken: (token: string) => Promise<string | null>
   cajero: (authUserId: string) => Promise<Cajero | null>
   contexto: (c: Cajero) => Promise<Record<string, unknown>>
-  cotizar: (c: Cajero, items: ItemPedido[]) => Promise<unknown>
-  crearCobro: (c: Cajero, id: string, items: ItemPedido[], efectivo: string) => Promise<Cobro>
+  cotizar: (c: Cajero, items: ItemPedido[], rrpp: BeneficioRrpp | null) => Promise<unknown>
+  crearCobro: (c: Cajero, id: string, items: ItemPedido[], efectivo: string, rrpp: BeneficioRrpp | null) => Promise<Cobro>
   leerCobro: (c: Cajero, id: string) => Promise<Cobro | null>
   adjuntarOrden: (c: Cajero, id: string, orden: string, qr: string | null) => Promise<Cobro>
   aplicarOrden: (clubId: string, orden: OrdenMP) => Promise<Cobro | null>
@@ -52,6 +53,17 @@ class Respuesta extends Error {
 const sinMP = () =>
   new Respuesta(502, { error: "Mercado Pago no respondió. Intentá de nuevo.", code: "mercadopago_sin_respuesta" })
 
+// Los RAISE de las funciones de los archivos 29 y 30 son para personas
+// ("Sin stock en la barra: ..."). Un CHECK o una clave de tabla trae el nombre
+// interno de la restriccion: nunca se muestra (revision de seguridad B3).
+export function mensajePublico(e: unknown, codigo: string): string {
+  const err = (e ?? {}) as { message?: unknown; constraint_name?: unknown; constraint?: unknown }
+  const propio = (codigo === "23514" || codigo === "P0001") && !err.constraint_name && !err.constraint
+  const texto = typeof err.message === "string" ? err.message : ""
+  if (!propio || !texto || /relation|constraint|violates|column/i.test(texto)) return "Dato inválido."
+  return texto.slice(0, 300)
+}
+
 export function crearHandler(deps: Dependencias) {
   async function clienteDelClub(clubId: string): Promise<ClienteMP> {
     const token = await deps.tokenMP(clubId)
@@ -61,8 +73,14 @@ export function crearHandler(deps: Dependencias) {
     return deps.mp(token)
   }
 
-  async function cobrar(c: Cajero, id: string, items: ItemPedido[], efectivo: string): Promise<Cobro> {
-    const cobro = await deps.crearCobro(c, id, items, efectivo)
+  async function cobrar(
+    c: Cajero,
+    id: string,
+    items: ItemPedido[],
+    efectivo: string,
+    rrpp: BeneficioRrpp | null,
+  ): Promise<Cobro> {
+    const cobro = await deps.crearCobro(c, id, items, efectivo, rrpp)
     // Solo efectivo (ya aprobado), cerrado, o reintento con la orden ya creada.
     if (cobro.estado !== "pending" || cobro.orden) return cobro
     if ((centavos(cobro.mercadopago) ?? 0) < MINIMO_QR_CENTAVOS) {
@@ -144,7 +162,7 @@ export function crearHandler(deps: Dependencias) {
   }
 
   return conErrorInterno("caja-online", deps.origen, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origen)
+    const cors = corsHeaders(deps.origen, req)
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)
 
@@ -170,15 +188,19 @@ export function crearHandler(deps: Dependencias) {
     const v = validarPedido(cuerpo)
     if (!v.ok) return json({ error: v.error, code: "invalido" }, 400, cors)
     const p = v.pedido
+    // La base lo vuelve a controlar al cobrar (archivo 33).
+    if ((p.accion === "cotizar" || p.accion === "cobrar") && p.rrpp && !c.esRrpp) {
+      return json({ error: "Solo una Caja online RRPP da free o descuentos.", code: "no_rrpp" }, 403, cors)
+    }
 
     try {
       switch (p.accion) {
         case "contexto":
           return json({ ok: true, ...(await deps.contexto(c)) }, 200, cors)
         case "cotizar":
-          return json({ ok: true, cotizacion: await deps.cotizar(c, p.items) }, 200, cors)
+          return json({ ok: true, cotizacion: await deps.cotizar(c, p.items, p.rrpp) }, 200, cors)
         case "cobrar":
-          return json({ ok: true, cobro: await cobrar(c, p.id, p.items, p.efectivo) }, 200, cors)
+          return json({ ok: true, cobro: await cobrar(c, p.id, p.items, p.efectivo, p.rrpp) }, 200, cors)
         case "estado":
           return json({ ok: true, cobro: await estado(c, p.id) }, 200, cors)
         case "cancelar":
@@ -190,8 +212,7 @@ export function crearHandler(deps: Dependencias) {
       if (e instanceof Respuesta) return json(e.cuerpo, e.status, cors)
       const codigo = codigoError(e)
       if (codigo && NEGOCIO.test(codigo)) {
-        // Los mensajes de las funciones del archivo 29 son para personas.
-        const mensaje = codigo === "23514" || codigo === "P0001" ? (e as Error).message : "Dato inválido."
+        const mensaje = mensajePublico(e, codigo)
         return json({ error: mensaje, code: codigo }, 422, cors)
       }
       throw e

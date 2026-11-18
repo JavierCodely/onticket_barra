@@ -13,9 +13,12 @@ import { supabaseUrl as urlPorDefecto } from "@/lib/supabase"
 // docs/MERCADO_PAGO.md). El Access Token y la clave secreta del webhook se
 // escriben aca, van a Supabase Vault por la Edge Function mp-cuenta y nunca
 // se vuelven a mostrar: los campos se vacian al guardar.
-type Props = { client: SupabaseClient; clubId: string; supabaseUrl?: string }
+// Conectar, reemplazar y desconectar la cuenta lo hace solo el administrador
+// de plataforma (archivo 32): el encargado ve el estado y la URL del webhook.
+// Ocultar el formulario no es seguridad (regla 3): lo frenan mp-cuenta y la base.
+type Props = { client: SupabaseClient; clubId: string; supabaseUrl?: string; puedeConectar?: boolean }
 
-export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto }: Props) {
+export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto, puedeConectar = false }: Props) {
   const [cuenta, setCuenta] = useState<CuentaMp | null>(null)
   const [cargando, setCargando] = useState(true)
   const [token, setToken] = useState("")
@@ -126,72 +129,75 @@ export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto 
         </div>
       </div>
 
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="mp-token" className="text-sm font-medium">
-              Access Token {cuenta && "(para reemplazar la cuenta)"}
-            </label>
-            <Input
-              id="mp-token"
-              type="password"
-              autoComplete="off"
-              placeholder="APP_USR-…"
-              className="h-11 sm:h-9"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
+      {!puedeConectar && (
+        <p className="text-sm text-muted-foreground" data-testid="mp-solo-admin">
+          Solo el administrador del club puede conectar, reemplazar o desconectar la cuenta de Mercado Pago.
+        </p>
+      )}
+
+      {puedeConectar && (
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="mp-token" className="text-sm font-medium">
+                Access Token {cuenta && "(para reemplazar la cuenta)"}
+              </label>
+              <Input
+                id="mp-token"
+                type="password"
+                autoComplete="off"
+                placeholder="APP_USR-…"
+                className="h-11 sm:h-9"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+              />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="mp-secreto" className="text-sm font-medium">
+                Clave secreta del webhook
+              </label>
+              <Input
+                id="mp-secreto"
+                type="password"
+                autoComplete="off"
+                className="h-11 sm:h-9"
+                value={secreto}
+                onChange={(e) => setSecreto(e.target.value)}
+              />
+            </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="mp-secreto" className="text-sm font-medium">
-              Clave secreta del webhook
-            </label>
-            <Input
-              id="mp-secreto"
-              type="password"
-              autoComplete="off"
-              className="h-11 sm:h-9"
-              value={secreto}
-              onChange={(e) => setSecreto(e.target.value)}
-            />
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" className="size-5" checked={prueba} onChange={(e) => setPrueba(e.target.checked)} />
+            Son credenciales de prueba (cuenta de prueba de Mercado Pago)
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="submit" className="min-h-11 sm:min-h-9" disabled={enviando}>
+              {enviando ? "Guardando…" : cuenta ? "Reemplazar cuenta" : "Conectar cuenta"}
+            </Button>
+            {cuenta &&
+              (confirmarBaja ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="min-h-11 sm:min-h-9"
+                  disabled={enviando}
+                  onClick={() => void desconectar()}
+                >
+                  Sí, desconectar
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 sm:min-h-9"
+                  onClick={() => setConfirmarBaja(true)}
+                >
+                  Desconectar
+                </Button>
+              ))}
           </div>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-5"
-            checked={prueba}
-            onChange={(e) => setPrueba(e.target.checked)}
-          />
-          Son credenciales de prueba (cuenta de prueba de Mercado Pago)
-        </label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="submit" className="min-h-11 sm:min-h-9" disabled={enviando}>
-            {enviando ? "Guardando…" : cuenta ? "Reemplazar cuenta" : "Conectar cuenta"}
-          </Button>
-          {cuenta &&
-            (confirmarBaja ? (
-              <Button
-                type="button"
-                variant="destructive"
-                className="min-h-11 sm:min-h-9"
-                disabled={enviando}
-                onClick={() => void desconectar()}
-              >
-                Sí, desconectar
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 sm:min-h-9"
-                onClick={() => setConfirmarBaja(true)}
-              >
-                Desconectar
-              </Button>
-            ))}
-        </div>
-      </form>
+        </form>
+      )}
 
       {confirmarBaja && (
         <p className="text-sm text-muted-foreground">

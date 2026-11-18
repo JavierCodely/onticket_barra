@@ -6,7 +6,9 @@
 export type RolPosnet = "cashier" | "cashier_rrpp" | "bartender"
 // Caja online (archivo 29): entra con email y contrasena (Supabase Auth) y
 // cobra con QR de Mercado Pago; se asigna a una CAJA y su rol no cambia.
-export type Rol = RolPosnet | "club_admin" | "cashier_online"
+// Caja online RRPP (archivo 33): la misma pantalla, con free y descuento
+// sobre todo el carrito y sin impuestos.
+export type Rol = RolPosnet | "club_admin" | "cashier_online" | "cashier_online_rrpp"
 
 export const ROLES_POSNET: readonly RolPosnet[] = ["cashier", "cashier_rrpp", "bartender"]
 
@@ -17,6 +19,7 @@ export const ETIQUETA_ROL: Record<Rol, string> = {
   bartender: "Barra",
   club_admin: "Encargado (panel web)",
   cashier_online: "Caja online (Mercado Pago)",
+  cashier_online_rrpp: "Caja online RRPP (Mercado Pago)",
 }
 
 // Etiqueta en el Historial (como se venia mostrando: "Cajero/a").
@@ -26,6 +29,7 @@ export const ETIQUETA_ROL_HISTORIAL: Record<Rol, string> = {
   bartender: "Barra",
   club_admin: "Encargado/a",
   cashier_online: "Caja online",
+  cashier_online_rrpp: "Caja online RRPP",
 }
 
 export function etiquetaRol(role: string): string {
@@ -36,15 +40,20 @@ export function esRolPosnet(role: string): role is RolPosnet {
   return (ROLES_POSNET as readonly string[]).includes(role)
 }
 
-// Los que trabajan en una caja (venden): cajero, Caja RRPP y Caja online.
+// Los que trabajan en una caja (venden): cajero, Caja RRPP y Caja online (comun o RRPP).
 export function esRolDeCaja(role: string): boolean {
-  return role === "cashier" || role === "cashier_rrpp" || role === "cashier_online"
+  return role === "cashier" || role === "cashier_rrpp" || esCajaOnline(role)
+}
+
+// Caja online, comun o RRPP: email y contrasena, cobra con QR de Mercado Pago.
+export function esCajaOnline(role: string): role is "cashier_online" | "cashier_online_rrpp" {
+  return role === "cashier_online" || role === "cashier_online_rrpp"
 }
 
 // Entran con email y contrasena (Supabase Auth) y su rol no se cambia (se
-// crea otro usuario): encargado y Caja online.
+// crea otro usuario): encargado y Caja online (comun o RRPP).
 export function rolFijo(role: string): boolean {
-  return role === "club_admin" || role === "cashier_online"
+  return role === "club_admin" || esCajaOnline(role)
 }
 
 // A que se asigna cada rol: una caja, una barra o nada (encargado).

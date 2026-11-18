@@ -23,6 +23,8 @@ export type PedidoRetiro = {
   qr_created_at: string
   qr_items: { product_id: string; quantity: number }[]
   qr_key_id: string
+  // Cuerpo || firma del QR (base64url): el servidor verifica la firma
+  qr_firmado: string
   occurred_at: string
 }
 

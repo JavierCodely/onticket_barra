@@ -27,6 +27,7 @@ const CORONA = "40000000-0000-0000-0000-000000000001"
 const COMBO = "40000000-0000-0000-0000-0000000000c1"
 
 const CTX: ContextoCaja = {
+  rrpp: false,
   persona: "Olga",
   club: "Club A",
   caja: "Caja 1",
@@ -233,6 +234,25 @@ describe("pantalla de la Caja online", () => {
     expect(screen.getByText(/en efectivo/)).toBeInTheDocument()
     expect(await screen.findByText("Pagado · Entregá")).toBeInTheDocument()
     expect(screen.getByText(/OL-000001/)).toBeInTheDocument()
+  })
+
+  it("en el celular por http (sin crypto.randomUUID) cobra igual y no queda trabada en Cobrando", async () => {
+    const original = globalThis.crypto
+    vi.stubGlobal("crypto", { getRandomValues: original.getRandomValues.bind(original) })
+    try {
+      const api = apiFalsa()
+      const user = userEvent.setup()
+      render(<CajaOnlineApp api={api} onSalir={() => {}} intervaloMs={400} mantenerMs={60} />)
+      await user.click(await screen.findByRole("button", { name: /Heineken/ }))
+      await waitFor(() => expect(screen.getByTestId("total")).toHaveTextContent("7.000"))
+      const modal = await abrirCobro(user, "Mercado Pago")
+      await mantener(modal)
+      await waitFor(() => expect(api.cobrar).toHaveBeenCalled())
+      expect(vi.mocked(api.cobrar).mock.calls[0][0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/)
+      expect(await screen.findByRole("img", { name: /QR de Mercado Pago/ })).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("sin Mercado Pago listo solo cobra en efectivo", async () => {

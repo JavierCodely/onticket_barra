@@ -57,7 +57,14 @@ describe("validarImpuesto", () => {
 })
 
 describe("validarMovimiento", () => {
-  const base = { tipo: "initial" as const, productoId: "p1", ubicacionId: "l1", destinoId: "", cantidad: "10", nota: "" }
+  const base = {
+    tipo: "initial" as const,
+    productoId: "p1",
+    ubicacionId: "l1",
+    destinoId: "",
+    cantidad: "10",
+    nota: "",
+  }
 
   it("stock inicial: una linea positiva", () => {
     expect(validarMovimiento(base)).toEqual({
@@ -124,12 +131,30 @@ describe("validarPersonal", () => {
     })
   })
 
-  it.each(["12345", "123456", "111111", "123456789", "12a456"])("rechaza el PIN %j", (pin) => {
+  it("Caja online RRPP: email y contrasena, sin PIN (como la Caja online)", () => {
+    const r = validarPersonal({ ...base, role: "cashier_online_rrpp", email: "rita@club.com", password: "clave-larga" })
+    expect(r).toEqual({
+      ok: true,
+      valor: { full_name: "Juan", role: "cashier_online_rrpp", email: "rita@club.com", password: "clave-larga" },
+    })
+  })
+
+  it.each(["12345", "123456", "111111", "1234567890123", "aaaaaa", "abcdef", "ab-123", "clave1ñ"])(
+    "rechaza el PIN %j",
+    (pin) => {
+      const r = validarPersonal({ ...base, pin })
+      expect(!r.ok && r.errores.pin).toBeTruthy()
+    },
+  )
+
+  it.each(["Barra7", "zx81Kq", "Ab3dE9fG1hJ2", "12a456"])("acepta el PIN con letras y números %j", (pin) => {
     const r = validarPersonal({ ...base, pin })
-    expect(!r.ok && r.errores.pin).toBeTruthy()
+    expect(r.ok && r.valor).toMatchObject({ pin })
   })
 
   it("el PIN trivial se detecta igual que en la Edge Function", () => {
+    expect(esPinTrivial("aaaaaa") && esPinTrivial("abcdef") && esPinTrivial("ZYXWVU")).toBe(true)
+    expect(esPinTrivial("Barra7")).toBe(false)
     expect(esPinTrivial("987654") && esPinTrivial("000000")).toBe(true)
     expect(esPinTrivial("482913")).toBe(false)
   })
@@ -195,9 +220,26 @@ describe("sumas de dinero y fechas", () => {
 
 describe("Caja RRPP", () => {
   it("alta de Caja RRPP: usuario + PIN, como el cajero", () => {
-    const r = validarPersonal({ fullName: "Rocío", role: "cashier_rrpp", username: "Rocio", pin: "482913", email: "", password: "" })
-    expect(r).toEqual({ ok: true, valor: { full_name: "Rocío", role: "cashier_rrpp", username: "rocio", pin: "482913" } })
-    const trivial = validarPersonal({ fullName: "Rocío", role: "cashier_rrpp", username: "rocio", pin: "123456", email: "", password: "" })
+    const r = validarPersonal({
+      fullName: "Rocío",
+      role: "cashier_rrpp",
+      username: "Rocio",
+      pin: "482913",
+      email: "",
+      password: "",
+    })
+    expect(r).toEqual({
+      ok: true,
+      valor: { full_name: "Rocío", role: "cashier_rrpp", username: "rocio", pin: "482913" },
+    })
+    const trivial = validarPersonal({
+      fullName: "Rocío",
+      role: "cashier_rrpp",
+      username: "rocio",
+      pin: "123456",
+      email: "",
+      password: "",
+    })
     expect(trivial.ok).toBe(false)
   })
 
@@ -212,5 +254,35 @@ describe("Caja RRPP", () => {
     expect(validarTopeRrpp("1.234").ok).toBe(false)
     expect(validarTopeRrpp("10000000000").ok).toBe(false) // mas que numeric(12,2)
     expect(validarTopeRrpp("abc").ok).toBe(false)
+  })
+})
+
+describe("usuario del posnet y la barra: fácil de escribir", () => {
+  it("al escribir: minúsculas, sin espacios ni tildes ni símbolos, hasta 32", async () => {
+    const { limpiarUsuario } = await import("./validaciones")
+    expect(limpiarUsuario("aguscajarrpp321")).toBe("aguscajarrpp321")
+    expect(limpiarUsuario("Agus Caja RRPP 321")).toBe("aguscajarrpp321")
+    expect(limpiarUsuario("Agustín Peña")).toBe("agustinpena")
+    expect(limpiarUsuario("agus@caja!")).toBe("aguscaja")
+    expect(limpiarUsuario("juan.perez_2-b")).toBe("juan.perez_2-b")
+    expect(limpiarUsuario("a".repeat(40))).toHaveLength(32)
+  })
+
+  it("con un espacio o una tilde que mete el teclado, el alta igual pasa", async () => {
+    const { limpiarUsuario } = await import("./validaciones")
+    const r = validarPersonal({
+      fullName: "Agus",
+      role: "cashier_rrpp",
+      username: limpiarUsuario("agus caja rrpp 321 "),
+      pin: "k7m2p9",
+      email: "",
+      password: "",
+    })
+    expect(r.ok && r.valor).toMatchObject({ username: "aguscajarrpp321" })
+  })
+
+  it("demasiado corto: dice cuánto falta, no la regla entera", () => {
+    const r = validarPersonal({ fullName: "A", role: "cashier", username: "ag", pin: "k7m2p9", email: "", password: "" })
+    expect(!r.ok && r.errores.username).toBe("El usuario debe tener al menos 3 letras o números.")
   })
 })

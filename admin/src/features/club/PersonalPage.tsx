@@ -29,7 +29,17 @@ import {
   type Ubicacion,
 } from "@/lib/datos"
 import { destinoDeRol, esRolPosnet, etiquetaRol, ETIQUETA_ROL, rolFijo, ROLES_POSNET } from "@/lib/roles"
-import { esPinTrivial, validarPersonal, type ErroresPersonal, type RolPersonal } from "@/lib/validaciones"
+import {
+  esPinTrivial,
+  limpiarPin,
+  MENSAJE_PIN,
+  MENSAJE_PIN_TRIVIAL,
+  REGEX_PIN,
+  validarPersonal,
+  type ErroresPersonal,
+  type RolPersonal,
+  limpiarUsuario,
+} from "@/lib/validaciones"
 
 type Props = {
   client: SupabaseClient
@@ -37,7 +47,10 @@ type Props = {
 }
 
 // Roles del posnet que se pueden elegir (alta y edicion).
-const OPCIONES_POSNET = ROLES_POSNET.map((r) => ({ value: r, label: ETIQUETA_ROL[r] }))
+const OPCIONES_POSNET = ROLES_POSNET.map((r) => ({
+  value: r,
+  label: ETIQUETA_ROL[r],
+}))
 
 type Estado = "activo" | "bloqueado" | "inactivo"
 
@@ -256,9 +269,11 @@ export function PersonalPage({ client, clubId }: Props) {
             <DialogDescription>
               {editando?.role === "club_admin"
                 ? "Entra al panel web con su email."
-                : editando?.role === "cashier_online"
-                  ? "Entra en modo Caja online con su email y contraseña. Cobra con QR de Mercado Pago en la caja asignada."
-                  : `Entra al posnet como "${editando?.username ?? ""}". El usuario no cambia; el PIN se cambia aparte.`}
+                : editando?.role === "cashier_online_rrpp"
+                  ? "Entra en modo Caja online con su email y contraseña. Cobra con QR de Mercado Pago (con los impuestos del club) y puede dar free o descuentos con motivo."
+                  : editando?.role === "cashier_online"
+                    ? "Entra en modo Caja online con su email y contraseña. Cobra con QR de Mercado Pago en la caja asignada."
+                    : `Entra al posnet como "${editando?.username ?? ""}". El usuario no cambia; el PIN se cambia aparte.`}
             </DialogDescription>
           </DialogHeader>
           {editando && (
@@ -315,7 +330,14 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setErrorGeneral(null)
-    const resultado = validarPersonal({ fullName, role, username, pin, email, password })
+    const resultado = validarPersonal({
+      fullName,
+      role,
+      username,
+      pin,
+      email,
+      password,
+    })
     if (!resultado.ok) {
       setErrores(resultado.errores)
       return
@@ -352,9 +374,11 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
         <CardDescription>
           {esPosnet
             ? "Entra al posnet con su usuario y PIN. El PIN se guarda cifrado: no se puede volver a ver."
-            : role === "cashier_online"
-              ? "Entra en modo Caja online con su email y contraseña y cobra con QR de Mercado Pago. Nunca ve el panel. Asignale una caja después de crearla."
-              : "Entra al panel web con su email y contraseña, y gestiona solo este club."}
+            : role === "cashier_online_rrpp"
+              ? "Entra en modo Caja online con su email y contraseña, cobra con QR de Mercado Pago (con los impuestos del club) y puede dar free o descuentos con motivo. Nunca ve el panel. Asignale una caja después de crearla."
+              : role === "cashier_online"
+                ? "Entra en modo Caja online con su email y contraseña y cobra con QR de Mercado Pago. Nunca ve el panel. Asignale una caja después de crearla."
+                : "Entra al panel web con su email y contraseña, y gestiona solo este club."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -370,7 +394,14 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
                 onChange={(v) => setRole(v as RolPersonal)}
                 opciones={[
                   ...OPCIONES_POSNET,
-                  { value: "cashier_online", label: ETIQUETA_ROL.cashier_online },
+                  {
+                    value: "cashier_online",
+                    label: ETIQUETA_ROL.cashier_online,
+                  },
+                  {
+                    value: "cashier_online_rrpp",
+                    label: ETIQUETA_ROL.cashier_online_rrpp,
+                  },
                   { value: "club_admin", label: ETIQUETA_ROL.club_admin },
                 ]}
               />
@@ -382,19 +413,24 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
                     id="pers-usuario"
                     autoComplete="off"
                     autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={32}
+                    placeholder="Ej: aguscajarrpp321"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    onChange={(e) => setUsername(limpiarUsuario(e.target.value))}
                   />
                 </Campo>
-                <Campo id="pers-pin" etiqueta="PIN (6 a 8 dígitos)" error={errores.pin}>
+                <Campo id="pers-pin" etiqueta="PIN (6 a 12 letras o números)" error={errores.pin}>
                   <Input
                     id="pers-pin"
                     type="password"
-                    inputMode="numeric"
                     autoComplete="new-password"
-                    maxLength={8}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={12}
                     value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+                    onChange={(e) => setPin(limpiarPin(e.target.value))}
                   />
                 </Campo>
               </>
@@ -486,7 +522,10 @@ function EditarPersonalForm({
   const lista = tipo === "caja" ? cajas : tipo === "barra" ? barras : []
   const opciones = lista
     .filter((x) => x.active || x.id === destino)
-    .map((x) => ({ value: x.id, label: x.active ? x.name : `${x.name} (inactiva)` }))
+    .map((x) => ({
+      value: x.id,
+      label: x.active ? x.name : `${x.name} (inactiva)`,
+    }))
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -594,7 +633,7 @@ function EditarPersonalForm({
           <span className="text-xs text-muted-foreground">
             {esEncargado
               ? "Inactivo no entra al panel."
-              : persona.role === "cashier_online"
+              : persona.role === "cashier_online" || persona.role === "cashier_online_rrpp"
                 ? "Inactivo no puede cobrar."
                 : "Inactivo no entra al posnet."}
           </span>
@@ -640,11 +679,7 @@ function CambiarPinForm({ client, clubId, persona, onCancelar, onCambiado }: Cam
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
-    const ePin = !/^\d{6,8}$/.test(pin)
-      ? "El PIN debe tener entre 6 y 8 dígitos."
-      : esPinTrivial(pin)
-        ? "El PIN es demasiado fácil de adivinar (ej: 123456 o 111111)."
-        : null
+    const ePin = !REGEX_PIN.test(pin) ? MENSAJE_PIN : esPinTrivial(pin) ? MENSAJE_PIN_TRIVIAL : null
     const eRep = ePin === null && repetido !== pin ? "Los dos PIN no coinciden." : null
     setErrorPin(ePin)
     setErrorRepetido(eRep)
@@ -664,26 +699,28 @@ function CambiarPinForm({ client, clubId, persona, onCancelar, onCambiado }: Cam
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <Campo id="pin-nuevo" etiqueta="PIN nuevo (6 a 8 dígitos)" error={errorPin ?? undefined}>
+      <Campo id="pin-nuevo" etiqueta="PIN nuevo (6 a 12 letras o números)" error={errorPin ?? undefined}>
         <Input
           id="pin-nuevo"
           type="password"
-          inputMode="numeric"
           autoComplete="new-password"
-          maxLength={8}
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={12}
           value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+          onChange={(e) => setPin(limpiarPin(e.target.value))}
         />
       </Campo>
       <Campo id="pin-repetido" etiqueta="Repetir PIN" error={errorRepetido ?? undefined}>
         <Input
           id="pin-repetido"
           type="password"
-          inputMode="numeric"
           autoComplete="new-password"
-          maxLength={8}
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={12}
           value={repetido}
-          onChange={(e) => setRepetido(e.target.value.replace(/\D/g, ""))}
+          onChange={(e) => setRepetido(limpiarPin(e.target.value))}
         />
       </Campo>
       {error && (

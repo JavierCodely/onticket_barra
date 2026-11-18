@@ -31,7 +31,7 @@ trap cleanup EXIT
 load_schema() {
     local f
     for f in ../sql/[0-9][0-9]_*.sql; do
-        case "$(basename "$f")" in 90_*|99_*) continue ;; esac
+        case "$(basename "$f")" in 9[0-9]_*) continue ;; esac
         if ! "${PSQL[@]}" -d "$DB" -f "$f" >/dev/null 2>"$ERR"; then
             echo "   FALLO al cargar $(basename "$f")"; sed 's/^/      /' "$ERR" | head -8
             return 1

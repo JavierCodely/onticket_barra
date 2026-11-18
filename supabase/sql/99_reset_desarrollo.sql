@@ -28,7 +28,17 @@ DROP FUNCTION IF EXISTS public.club_activity(uuid, date, date, integer);
 DROP FUNCTION IF EXISTS public.club_activity_by_day(uuid, date, date);
 DROP FUNCTION IF EXISTS public.club_admin_names(uuid);
 
+-- Dashboard (35)
+DROP FUNCTION IF EXISTS public.dashboard_alert_counts(uuid);
+DROP FUNCTION IF EXISTS public.dashboard_bar_stock(uuid, uuid);
+DROP FUNCTION IF EXISTS public.dashboard_night_breakdown(uuid, uuid, text, uuid, text);
+DROP FUNCTION IF EXISTS public.dashboard_night_series(uuid, uuid, integer, text);
+DROP FUNCTION IF EXISTS public.dashboard_night_kpis(uuid, uuid, uuid, text);
+DROP FUNCTION IF EXISTS public.dashboard_night_sales(uuid, uuid, uuid, text);
+DROP FUNCTION IF EXISTS public.dashboard_night_window(uuid, uuid, uuid, text);
+
 DROP VIEW IF EXISTS
+    public.v_dashboard_nights,
     public.v_online_charge_issues,
     public.v_online_charges,
     public.v_bar_stock_transfer_issues,
@@ -118,9 +128,14 @@ DROP FUNCTION IF EXISTS private.online_charge_cancel(uuid, uuid);
 DROP FUNCTION IF EXISTS private.online_charge_settle(uuid, uuid, text, text, text, text, numeric);
 DROP FUNCTION IF EXISTS private.online_charge_attach_order(uuid, uuid, text, text);
 DROP FUNCTION IF EXISTS private.online_bar_stock(uuid, uuid);
+DROP FUNCTION IF EXISTS private.mp_account_require_admin(uuid, text, uuid);
+DROP FUNCTION IF EXISTS private.online_charge_create(uuid, uuid, jsonb, numeric, text, numeric, text, numeric);
+DROP FUNCTION IF EXISTS private.online_charge_create(uuid, uuid, jsonb, numeric, text, numeric, text);
+DROP FUNCTION IF EXISTS private.online_rrpp_quote(uuid, uuid, jsonb, text, numeric);
 DROP FUNCTION IF EXISTS private.online_charge_create(uuid, uuid, jsonb, numeric);
 DROP FUNCTION IF EXISTS private.online_sale_create(uuid, uuid);
 DROP FUNCTION IF EXISTS private.online_charge_guard();
+DROP FUNCTION IF EXISTS private.online_taxes(uuid, numeric, numeric, numeric, numeric);
 DROP FUNCTION IF EXISTS private.online_taxes(uuid, numeric, numeric, numeric);
 DROP FUNCTION IF EXISTS private.online_quote(uuid, uuid, jsonb, timestamptz);
 DROP FUNCTION IF EXISTS private.online_cashier(uuid);

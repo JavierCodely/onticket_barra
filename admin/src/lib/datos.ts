@@ -133,6 +133,27 @@ export async function obtenerIdAdmin(client: SupabaseClient, authUserId: string)
   return fila?.id ?? null
 }
 
+// Seccion de una sesion de Supabase Auth: "panel" para el administrador de
+// plataforma y el encargado (club_admin activo: RLS le deja ver su propia
+// fila), "caja" para cualquier otra (Caja online). Falla si no se pudo leer:
+// quien llama no muestra nada hasta saberlo.
+export type SeccionSesion = "panel" | "caja"
+
+export async function seccionDeLaSesion(client: SupabaseClient, authUserId: string): Promise<SeccionSesion> {
+  if (await obtenerIdAdmin(client, authUserId)) return "panel"
+  const encargado = sinError<{ id: string }[]>(
+    await client
+      .from("users")
+      .select("id")
+      .eq("auth_user_id", authUserId)
+      .eq("role", "club_admin")
+      .eq("active", true)
+      .is("deleted_at", null)
+      .limit(1),
+  )
+  return encargado.length > 0 ? "panel" : "caja"
+}
+
 const COLUMNAS_CLUB = "id, name, slug, timezone, business_day_start_hour, active"
 
 export async function listarClubs(client: SupabaseClient): Promise<Club[]> {
@@ -328,7 +349,24 @@ async function crearUbicacion(
   )
 }
 
+// Cambiar el nombre de una barra o un deposito (queda en el Historial).
+export async function renombrarUbicacion(client: SupabaseClient, id: string, nombre: string): Promise<Ubicacion> {
+  invalidarCache(client)
+  return sinError<Ubicacion>(
+    await client.from("inventory_locations").update({ name: nombre }).eq("id", id).select(COLUMNAS_UBICACION).single(),
+  )
+}
+
 const COLUMNAS_CAJA = "id, name, inventory_location_id, active, mp_external_pos_id"
+
+// Cambiar el nombre de una caja (queda en el Historial). No toca ventas pasadas:
+// el ticket guarda su numero, y los reportes leen el nombre vigente.
+export async function renombrarCaja(client: SupabaseClient, id: string, nombre: string): Promise<Caja> {
+  invalidarCache(client)
+  return sinError<Caja>(
+    await client.from("cash_registers").update({ name: nombre }).eq("id", id).select(COLUMNAS_CAJA).single(),
+  )
+}
 
 export async function listarCajas(client: SupabaseClient, clubId: string): Promise<Caja[]> {
   return enCache(client, `cajas:${clubId}`, async () => {
@@ -1041,11 +1079,16 @@ export type Venta = {
   transfer_amount: Monto
   outside_night: boolean
   is_rrpp: boolean // archivo 24: la vendio una Caja RRPP (foto del servidor)
+  // Archivo 33: costo de lo regalado (free) y descuento RRPP de la venta.
+  // Sin el archivo 33 aplicado no vienen (undefined).
+  rrpp_free_cost?: Monto
+  rrpp_discount?: Monto
 }
 
 // Una sola cadena literal: supabase-js deduce el tipo de la respuesta.
-const COLUMNAS_VENTA =
+const COLUMNAS_VENTA_BASE =
   "id, night_id, ticket_number, total, status, created_at_device, delivered_at, cash_register_id, cash_register_name, cashier_user_id, cashier_name, delivered_by_name, payment_methods, is_mixed, cash_amount, pix_amount, transfer_amount, outside_night, is_rrpp"
+const COLUMNAS_VENTA = `${COLUMNAS_VENTA_BASE}, rrpp_free_cost, rrpp_discount`
 
 export type FiltrosVentas = {
   nocheId: string // "" = todas
@@ -1078,7 +1121,19 @@ export function diaSiguiente(fecha: string): string {
 }
 
 export async function listarVentas(client: SupabaseClient, clubId: string, filtros: FiltrosVentas): Promise<Venta[]> {
-  let consulta = client.from("v_sales_list").select(COLUMNAS_VENTA).eq("club_id", clubId)
+  const res = await consultaVentas(client, clubId, filtros, COLUMNAS_VENTA)
+  // Una base sin el archivo 33 no tiene el costo de los free: la lista se ve igual.
+  if (res.error?.code === "42703") return sinError<Venta[]>(await consultaVentas(client, clubId, filtros, COLUMNAS_VENTA_BASE))
+  return sinError<Venta[]>(res)
+}
+
+async function consultaVentas(
+  client: SupabaseClient,
+  clubId: string,
+  filtros: FiltrosVentas,
+  columnas: string,
+): Promise<Respuesta<Venta[]> & { error: { code?: string; message: string } | null }> {
+  let consulta = client.from("v_sales_list").select(columnas).eq("club_id", clubId)
   if (filtros.nocheId) consulta = consulta.eq("night_id", filtros.nocheId)
   if (filtros.desde) consulta = consulta.gte("created_at_device", filtros.desde)
   if (filtros.hasta) consulta = consulta.lt("created_at_device", diaSiguiente(filtros.hasta))
@@ -1088,7 +1143,8 @@ export async function listarVentas(client: SupabaseClient, clubId: string, filtr
   if (filtros.cajaId) consulta = consulta.eq("cash_register_id", filtros.cajaId)
   if (filtros.estado) consulta = consulta.eq("status", filtros.estado)
   if (filtros.rrpp) consulta = consulta.eq("is_rrpp", filtros.rrpp === "si")
-  return sinError<Venta[]>(await consulta.order("created_at_device", { ascending: false }).limit(LIMITE_VENTAS))
+  const res = await consulta.order("created_at_device", { ascending: false }).limit(LIMITE_VENTAS)
+  return res as unknown as Respuesta<Venta[]> & { error: { code?: string; message: string } | null }
 }
 
 export type ResumenCaja = {

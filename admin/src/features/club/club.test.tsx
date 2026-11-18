@@ -184,7 +184,7 @@ describe("CajasBarrasPage", () => {
 
     await userEvent.type(await screen.findByLabelText("Nueva barra"), "Barra principal")
     await userEvent.click(screen.getByRole("button", { name: "Agregar barra" }))
-    expect(await screen.findByText("Barra principal", { selector: "li" })).toBeInTheDocument()
+    expect(await screen.findByText("Barra principal", { selector: "li span" })).toBeInTheDocument()
 
     await userEvent.type(screen.getByLabelText("Nueva caja"), "Caja 1")
     await userEvent.click(screen.getByRole("button", { name: "Agregar caja" }))

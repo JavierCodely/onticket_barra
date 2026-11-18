@@ -30,6 +30,7 @@ import { InicioCierrePage } from "@/features/club/InicioCierrePage"
 import { StockBarraPage } from "@/features/club/StockBarraPage"
 import { VentasPage } from "@/features/club/VentasPage"
 import { ClubsPage } from "@/features/clubs/ClubsPage"
+import { DashboardPage } from "@/features/dashboard/DashboardPage"
 import { EnDesarrollo } from "@/features/navegacion/EnDesarrollo"
 import {
   ETIQUETA_ESTADO,
@@ -202,20 +203,10 @@ export function PanelAdmin({ client, authUserId }: Props) {
                   </SidebarMenuItem>
                 </SidebarMenu>
               </SidebarGroup>
-              <ListaMenu
-                titulo={club.name}
-                opciones={MENU_CLUB}
-                activa={seccionClub}
-                onElegir={setSeccionClub}
-              />
+              <ListaMenu titulo={club.name} opciones={MENU_CLUB} activa={seccionClub} onElegir={setSeccionClub} />
             </>
           ) : (
-            <ListaMenu
-              titulo="Plataforma"
-              opciones={MENU_GLOBAL}
-              activa={seccionGlobal}
-              onElegir={setSeccionGlobal}
-            />
+            <ListaMenu titulo="Plataforma" opciones={MENU_GLOBAL} activa={seccionGlobal} onElegir={setSeccionGlobal} />
           )}
         </SidebarContent>
         <SidebarFooter>
@@ -265,14 +256,11 @@ export function PanelAdmin({ client, authUserId }: Props) {
               noche={estadoNoche}
               paleta={paleta}
               onCambioPaleta={setPaleta}
+              esAdministrador={adminId !== null}
+              onIrA={setSeccionClub}
             />
           ) : (
-            <ContenidoGlobal
-              client={client}
-              adminId={adminId}
-              seccion={seccionGlobal}
-              onAbrirClub={abrirClub}
-            />
+            <ContenidoGlobal client={client} adminId={adminId} seccion={seccionGlobal} onAbrirClub={abrirClub} />
           )}
         </main>
       </SidebarInset>
@@ -404,15 +392,21 @@ function ContenidoClub({
   noche,
   paleta,
   onCambioPaleta,
+  esAdministrador,
+  onIrA,
 }: {
   client: SupabaseClient
   club: Club
   seccion: SeccionClub
+  esAdministrador: boolean
   noche: EstadoNoche
   paleta: CodigoPaleta
   onCambioPaleta: (paleta: CodigoPaleta) => void
+  onIrA: (seccion: SeccionClub) => void
 }) {
   switch (seccion) {
+    case "dashboard":
+      return <DashboardPage key={club.id} client={client} club={club} nocheAbierta={noche.noche} onIrA={onIrA} />
     case "configuracion":
       return (
         <ConfiguracionPage
@@ -421,6 +415,7 @@ function ContenidoClub({
           clubId={club.id}
           paleta={paleta}
           onCambio={onCambioPaleta}
+          esAdministrador={esAdministrador}
         />
       )
     case "ventas":
@@ -451,10 +446,5 @@ function ContenidoClub({
 function Placeholder<T extends string>({ opciones, seccion }: { opciones: OpcionMenu<T>[]; seccion: T }) {
   const opcion = opciones.find((o) => o.id === seccion)
   if (!opcion) return null
-  return (
-    <EnDesarrollo
-      titulo={opcion.titulo}
-      etiqueta={ETIQUETA_ESTADO[opcion.estado] ?? "En desarrollo"}
-    />
-  )
+  return <EnDesarrollo titulo={opcion.titulo} etiqueta={ETIQUETA_ESTADO[opcion.estado] ?? "En desarrollo"} />
 }

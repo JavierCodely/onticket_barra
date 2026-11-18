@@ -76,7 +76,7 @@ const ROLES: readonly string[] = ["cashier", "cashier_rrpp", "bartender"]
 
 export function crearHandler(deps: Dependencias) {
   return conErrorInterno("pos-login", deps.origen, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origen)
+    const cors = corsHeaders(deps.origen, req)
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method === "GET") return json(await deps.jwks(), 200, { ...cors, "Cache-Control": "public, max-age=300" })
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)

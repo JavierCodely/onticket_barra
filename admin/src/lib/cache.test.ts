@@ -17,6 +17,8 @@ import {
   nombresAdministradores,
   crearBarra,
   guardarCajaMp,
+  renombrarCaja,
+  renombrarUbicacion,
   listarCajas,
   obtenerCuentaMp,
   invalidarCache,
@@ -212,6 +214,21 @@ describe("cache del panel", () => {
     expect((await listarCajas(falso.client, CLUB))[0].mp_external_pos_id).toBe("CAJA1")
     expect(await obtenerCuentaMp(falso.client, CLUB)).toBeNull()
     expect((await obtenerCuentaMp(falso.client, CLUB))?.nickname).toBe("CLUBA")
+  })
+
+  it("cambiar el nombre de una caja o una barra vacia el cache", async () => {
+    const C1 = { id: "r1", name: "Caja 1", inventory_location_id: "l1", active: true, mp_external_pos_id: null }
+    const B1 = { id: "l1", name: "Barra 1", kind: "bar", active: true }
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      cash_registers: [ok([C1]), ok({ ...C1, name: "Entrada" }), ok([{ ...C1, name: "Entrada" }])],
+      inventory_locations: [ok([B1]), ok({ ...B1, name: "VIP" }), ok([{ ...B1, name: "VIP" }])],
+    })
+    await listarCajas(falso.client, CLUB)
+    await renombrarCaja(falso.client, "r1", "Entrada")
+    expect((await listarCajas(falso.client, CLUB))[0].name).toBe("Entrada")
+    await listarUbicaciones(falso.client, CLUB)
+    await renombrarUbicacion(falso.client, "l1", "VIP")
+    expect((await listarUbicaciones(falso.client, CLUB))[0].name).toBe("VIP")
   })
 
   it("invalidarCache a mano vacia todo", async () => {

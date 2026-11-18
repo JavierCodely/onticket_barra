@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { SlidersHorizontal } from "lucide-react"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -26,10 +27,8 @@ import {
   listarNoches,
   listarPersonal,
   listarVentas,
-  problemasRrppDeNoche,
   resumenDeNoche,
   suscribirCambios,
-  totalesRrppDeNoche,
   type Caja,
   type DetalleVenta,
   type FiltrosVentas,
@@ -42,9 +41,9 @@ import {
 } from "@/lib/datos"
 import { formatearFechaHora, formatearHora, formatearMonto, sumarMontos } from "@/lib/formato"
 import { esRolDeCaja } from "@/lib/roles"
-import { describirDescuentoRrpp, type ProblemaRrpp, type TotalRrpp } from "@/lib/rrpp"
+import { describirDescuentoRrpp } from "@/lib/rrpp"
+import { cn } from "@/lib/utils"
 import { validarCambio } from "@/lib/validaciones"
-import { ResumenRrpp } from "./ResumenRrpp"
 
 type Props = {
   client: SupabaseClient
@@ -53,8 +52,6 @@ type Props = {
 }
 
 export const ESTADO_VENTA = { pending: "Pendiente", delivered: "Retirado" } as const
-
-const SIN_RRPP = { totales: [] as TotalRrpp[], problemas: [] as ProblemaRrpp[], error: false }
 
 export function VentasPage({ client, clubId, nocheAbierta }: Props) {
   const [noches, setNoches] = useState<Noche[]>([])
@@ -65,7 +62,7 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
   const [ventas, setVentas] = useState<Venta[]>([])
   const [resumen, setResumen] = useState<ResumenCaja[]>([])
   const [impuestos, setImpuestos] = useState<ImpuestoMetodo[]>([])
-  const [rrpp, setRrpp] = useState<{ totales: TotalRrpp[]; problemas: ProblemaRrpp[]; error: boolean }>(SIN_RRPP)
+  const [verFiltros, setVerFiltros] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [enVivo, setEnVivo] = useState(false)
@@ -112,13 +109,7 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
 
   const recargar = useCallback(async () => {
     if (!filtros) return
-    // El resumen RRPP va aparte: si falla, la lista y la caja se ven igual.
     const nocheId = filtros.nocheId
-    const rrppListo = nocheId
-      ? Promise.all([totalesRrppDeNoche(client, clubId, nocheId), problemasRrppDeNoche(client, clubId, nocheId)])
-          .then(([totales, problemas]) => setRrpp({ totales, problemas, error: false }))
-          .catch(() => setRrpp({ ...SIN_RRPP, error: true }))
-      : Promise.resolve().then(() => setRrpp(SIN_RRPP))
     // Impuestos por metodo (archivo 31) aparte: sin la vista, el resumen se ve igual.
     const impuestosListos = (nocheId ? impuestosDeNoche(client, nocheId) : Promise.resolve([]))
       .then(setImpuestos)
@@ -136,7 +127,7 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
     } finally {
       setCargando(false)
     }
-    await Promise.all([rrppListo, impuestosListos])
+    await impuestosListos
   }, [client, clubId, filtros])
 
   useEffect(() => {
@@ -196,15 +187,51 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
         </Alert>
       )}
 
-      <Filtros
-        filtros={filtros}
-        onCambiar={setFiltros}
-        noches={noches}
-        nocheAbiertaId={nocheAbierta?.id ?? null}
-        cajas={cajas}
-        cajeros={cajeros}
-        metodos={metodos.filter((m) => m.active)}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant={verFiltros ? "secondary" : "outline"}
+          className="min-h-11 sm:min-h-9"
+          aria-expanded={verFiltros}
+          aria-controls="filtros-ventas"
+          onClick={() => setVerFiltros((v) => !v)}
+        >
+          <SlidersHorizontal aria-hidden />
+          Filtros
+          {filtrosActivos(filtros) > 0 && (
+            <Badge className="ml-1" aria-label={`${filtrosActivos(filtros)} filtros activos`}>
+              {filtrosActivos(filtros)}
+            </Badge>
+          )}
+        </Button>
+        <span className="min-w-0 truncate text-sm text-muted-foreground">
+          {nocheElegida
+            ? nocheEnCurso
+              ? "Noche en curso"
+              : `Noche del ${formatearFechaHora(nocheElegida.started_at)}`
+            : "Todas las noches"}
+        </span>
+        {filtrosActivos(filtros) > 0 && (
+          <Button
+            variant="ghost"
+            className="min-h-11 sm:min-h-9"
+            onClick={() => setFiltros({ ...FILTROS_VACIOS, nocheId: filtros.nocheId })}
+          >
+            Limpiar
+          </Button>
+        )}
+      </div>
+
+      {verFiltros && (
+        <Filtros
+          filtros={filtros}
+          onCambiar={setFiltros}
+          noches={noches}
+          nocheAbiertaId={nocheAbierta?.id ?? null}
+          cajas={cajas}
+          cajeros={cajeros}
+          metodos={metodos.filter((m) => m.active)}
+        />
+      )}
 
       {error && (
         <Alert variant="destructive" role="alert">
@@ -220,8 +247,6 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
           onAgregarCambio={(caja) => setCambioPara(caja)}
         />
       )}
-
-      {nocheElegida && <ResumenRrpp totales={rrpp.totales} problemas={rrpp.problemas} error={rrpp.error} />}
 
       <ListaVentas ventas={ventas} cargando={cargando} etiquetaMetodo={etiquetaMetodo} onElegir={setVentaElegida} />
 
@@ -250,8 +275,14 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
 }
 
 // ---------------------------------------------------------------------
-// Filtros: noche, fechas, metodo, cajero, caja y estado
+// Filtros: noche, fechas, metodo, cajero, caja y estado. Ocultos detras
+// del boton Filtros (cuenta los activos; la noche no cuenta: siempre hay una
+// elegida y se ve al lado del boton).
 // ---------------------------------------------------------------------
+export function filtrosActivos(f: FiltrosVentas): number {
+  return [f.desde, f.hasta, f.metodo, f.cajeroId, f.cajaId, f.estado, f.rrpp].filter((v) => v !== "").length
+}
+
 function Filtros({
   filtros,
   onCambiar,
@@ -276,7 +307,7 @@ function Filtros({
       : `${formatearFechaHora(n.started_at)} a ${n.ended_at ? formatearHora(n.ended_at) : "…"}`
 
   return (
-    <Card>
+    <Card id="filtros-ventas" role="region" aria-label="Filtros de ventas">
       <CardContent className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-4">
         <FiltroCampo id="f-noche" etiqueta="Noche">
           <Selector
@@ -585,6 +616,44 @@ function ResumenNoche({
 }
 
 // ---------------------------------------------------------------------
+// Tipo de venta y su color (borde izquierdo de cada fila). La Caja RRPP
+// manda sobre el metodo: una venta RRPP siempre se ve con su color.
+// ---------------------------------------------------------------------
+export type TipoVenta = "rrpp" | "mercadopago" | "cash" | "pix" | "transfer" | "mixto" | "otro"
+
+export function tipoDeVenta(v: Pick<Venta, "is_rrpp" | "is_mixed" | "payment_methods">): TipoVenta {
+  if (v.is_rrpp) return "rrpp"
+  if (v.is_mixed) return "mixto"
+  const m = v.payment_methods[0]
+  return m === "mercadopago" || m === "cash" || m === "pix" || m === "transfer" ? m : "otro"
+}
+
+export const COLOR_TIPO: Record<TipoVenta, { borde: string; punto: string; etiqueta: string }> = {
+  rrpp: { borde: "border-l-fuchsia-500", punto: "bg-fuchsia-500", etiqueta: "Caja RRPP" },
+  mercadopago: { borde: "border-l-yellow-400", punto: "bg-yellow-400", etiqueta: "Mercado Pago" },
+  cash: { borde: "border-l-emerald-500", punto: "bg-emerald-500", etiqueta: "Efectivo" },
+  pix: { borde: "border-l-cyan-500", punto: "bg-cyan-500", etiqueta: "PIX" },
+  transfer: { borde: "border-l-blue-500", punto: "bg-blue-500", etiqueta: "Transferencia" },
+  mixto: { borde: "border-l-orange-500", punto: "bg-orange-500", etiqueta: "Mixto" },
+  otro: { borde: "border-l-muted-foreground/40", punto: "bg-muted-foreground/40", etiqueta: "Otro" },
+}
+
+function LeyendaTipos({ ventas }: { ventas: Venta[] }) {
+  const presentes = new Set(ventas.map(tipoDeVenta))
+  const tipos = (Object.keys(COLOR_TIPO) as TipoVenta[]).filter((t) => presentes.has(t))
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Colores por tipo de venta">
+      {tipos.map((t) => (
+        <li key={t} className="flex items-center gap-1">
+          <span aria-hidden className={cn("size-2.5 rounded-full", COLOR_TIPO[t].punto)} />
+          {COLOR_TIPO[t].etiqueta}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// ---------------------------------------------------------------------
 // Lista de ventas: una fila tocable por venta (en telefono, dos lineas).
 // ---------------------------------------------------------------------
 function ListaVentas({
@@ -599,6 +668,9 @@ function ListaVentas({
   onElegir: (v: Venta) => void
 }) {
   const totalLista = useMemo(() => sumarMontos(ventas.map((v) => v.total)), [ventas])
+  // Free de la Caja RRPP (archivo 33): se cobran $0 y se registran a costo.
+  const costoFree = useMemo(() => sumarMontos(ventas.map((v) => v.rrpp_free_cost ?? "0")), [ventas])
+  const hayFree = ventas.some((v) => tieneFree(v))
   if (cargando) return <p className="text-sm text-muted-foreground">Cargando ventas...</p>
   if (ventas.length === 0) {
     return <p className="text-sm text-muted-foreground">No hay ventas con estos filtros.</p>
@@ -612,8 +684,14 @@ function ListaVentas({
         <span className="text-sm text-muted-foreground">
           Total de la lista: <span className="font-medium tabular-nums">{formatearMonto(totalLista)}</span>
           {ventas.length >= LIMITE_VENTAS && ` (se muestran las ${LIMITE_VENTAS} más recientes)`}
+          {hayFree && (
+            <>
+              {" · "}Free a costo: <span className="font-medium tabular-nums">{formatearMonto(costoFree)}</span>
+            </>
+          )}
         </span>
       </div>
+      <LeyendaTipos ventas={ventas} />
       <div className="hidden grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] gap-2 px-3 text-xs font-medium text-muted-foreground md:grid">
         <span>Hora</span>
         <span>Ticket</span>
@@ -633,12 +711,19 @@ function ListaVentas({
               type="button"
               onClick={() => onElegir(v)}
               aria-label={`Venta ${v.ticket_number}`}
-              className="grid min-h-11 w-full grid-cols-[1fr_auto] gap-x-2 gap-y-1 px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none md:grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] md:items-center"
+              data-tipo={tipoDeVenta(v)}
+              className={cn(
+                "grid min-h-11 w-full grid-cols-[1fr_auto] gap-x-2 gap-y-1 border-l-4 px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none md:grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] md:items-center",
+                COLOR_TIPO[tipoDeVenta(v)].borde,
+              )}
             >
               <span className="text-muted-foreground tabular-nums md:order-none">
                 {formatearHora(v.created_at_device)}
               </span>
-              <span className="text-right font-semibold tabular-nums md:hidden">{formatearMonto(v.total)}</span>
+              <span className="text-right font-semibold tabular-nums md:hidden">
+                {formatearMonto(v.total)}
+                <CostoFree venta={v} />
+              </span>
               <span className="font-medium">{v.ticket_number}</span>
               <span className="hidden md:inline">{v.cashier_name}</span>
               <span className="text-right md:text-left">
@@ -648,7 +733,10 @@ function ListaVentas({
               <span className="flex flex-wrap items-center gap-1">
                 <MetodosVenta venta={v} etiquetaMetodo={etiquetaMetodo} />
               </span>
-              <span className="hidden text-right font-semibold tabular-nums md:inline">{formatearMonto(v.total)}</span>
+              <span className="hidden text-right font-semibold tabular-nums md:inline">
+                {formatearMonto(v.total)}
+                <CostoFree venta={v} />
+              </span>
               <span className="flex flex-wrap items-center justify-end gap-1 md:justify-start">
                 <Badge variant={v.status === "delivered" ? "default" : "outline"}>{ESTADO_VENTA[v.status]}</Badge>
                 {v.is_rrpp && <Badge variant="secondary">RRPP</Badge>}
@@ -662,6 +750,20 @@ function ListaVentas({
   )
 }
 
+// La venta tiene productos free (la Caja RRPP los registra a costo).
+export function tieneFree(v: Pick<Venta, "rrpp_free_cost">): boolean {
+  return Number(v.rrpp_free_cost ?? 0) > 0
+}
+
+function CostoFree({ venta }: { venta: Venta }) {
+  if (!tieneFree(venta)) return null
+  return (
+    <span className="block text-xs font-normal text-fuchsia-700 dark:text-fuchsia-300">
+      Free · costo {formatearMonto(venta.rrpp_free_cost ?? "0")}
+    </span>
+  )
+}
+
 function MetodosVenta({ venta, etiquetaMetodo }: { venta: Venta; etiquetaMetodo: (c: string) => string }) {
   if (venta.is_mixed) {
     return (
@@ -671,7 +773,13 @@ function MetodosVenta({ venta, etiquetaMetodo }: { venta: Venta; etiquetaMetodo:
       </>
     )
   }
-  if (venta.payment_methods.length === 0) return <span className="text-xs text-muted-foreground">Sin pago</span>
+  if (venta.payment_methods.length === 0) {
+    return tieneFree(venta) ? (
+      <Badge variant="secondary">Free</Badge>
+    ) : (
+      <span className="text-xs text-muted-foreground">Sin pago</span>
+    )
+  }
   return <Badge variant="secondary">{etiquetaMetodo(venta.payment_methods[0])}</Badge>
 }
 

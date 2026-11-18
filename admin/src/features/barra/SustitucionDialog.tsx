@@ -16,6 +16,7 @@ import { formatearMonto } from "@/lib/formato"
 import type { FilaSustitucion, ItemVenta, ProductoLocal, RepositorioBarra } from "./repositorio"
 import type { SesionBarra } from "./sesion"
 import { armarSustitucion, disponibles, MOTIVOS, original, validarSustitucion } from "./sustitucion"
+import { nuevoUuid } from "@/lib/uuid"
 
 type Props = {
   abierto: boolean
@@ -81,13 +82,7 @@ export function SustitucionDialog({ abierto, saleId, numero, repo, sesion, onCer
     }
     setGuardando(true)
     try {
-      const fila = armarSustitucion(
-        pedido,
-        saleId,
-        sesion,
-        (nuevoId ?? (() => crypto.randomUUID()))(),
-        (ahora ?? (() => new Date()))(),
-      )
+      const fila = armarSustitucion(pedido, saleId, sesion, (nuevoId ?? nuevoUuid)(), (ahora ?? (() => new Date()))())
       await repo.registrarSustitucion(fila)
       onHecho(
         `Se entrega ${fila.substitute_product_name} x ${fila.quantity} en lugar de ${fila.original_product_name}.`,

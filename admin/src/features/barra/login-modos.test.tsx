@@ -39,11 +39,11 @@ describe("login con modo Barra", () => {
     expect(screen.queryByLabelText("Email")).toBeNull()
     await userEvent.type(screen.getByLabelText("Club"), "club-a")
     await userEvent.type(screen.getByLabelText("Usuario"), "pedro")
-    await userEvent.type(screen.getByLabelText("PIN"), "48a2913")
-    expect(screen.getByLabelText("PIN")).toHaveValue("482913")
+    await userEvent.type(screen.getByLabelText("PIN"), "Ba-rr a7")
+    expect(screen.getByLabelText("PIN")).toHaveValue("Barra7")
     expect(screen.getByLabelText("PIN")).toHaveAttribute("type", "password")
     await userEvent.click(screen.getByRole("button", { name: "Entrar a la barra" }))
-    expect(onEntrarBarra).toHaveBeenCalledWith({ club: "club-a", usuario: "pedro", pin: "482913" })
+    expect(onEntrarBarra).toHaveBeenCalledWith({ club: "club-a", usuario: "pedro", pin: "Barra7" })
     expect(await screen.findByRole("alert")).toHaveTextContent("Club, usuario o PIN incorrectos.")
     // El PIN se borra despues de cada intento
     expect(screen.getByLabelText("PIN")).toHaveValue("")
@@ -55,7 +55,7 @@ describe("login con modo Barra", () => {
     render(<LoginForm client={cliente().client} onEntrarBarra={onEntrarBarra} modoInicial="barra" />)
     await userEvent.type(screen.getByLabelText("PIN"), "12")
     await userEvent.click(screen.getByRole("button", { name: "Entrar a la barra" }))
-    expect(screen.getByText("El PIN tiene entre 6 y 8 dígitos.")).toBeInTheDocument()
+    expect(screen.getByText("El PIN tiene entre 6 y 12 letras o números.")).toBeInTheDocument()
     expect(onEntrarBarra).not.toHaveBeenCalled()
   })
 

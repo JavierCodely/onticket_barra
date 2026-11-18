@@ -32,16 +32,19 @@ describe("PanelAdmin", () => {
     const { client } = crearClienteFalso(SESION_DE_PRUEBA, { platform_admins: [ADMIN] })
     render(<PanelAdmin client={client} authUserId="auth-admin-1" />)
 
-    expect(titulosDelMenu("Menú de Plataforma")).toEqual([
-      "DashboardEn desarrollo",
-      "Clubs",
-      "LogsEn desarrollo",
-    ])
+    expect(titulosDelMenu("Menú de Plataforma")).toEqual(["DashboardEn desarrollo", "Clubs", "LogsEn desarrollo"])
     expect(await screen.findByText("Todavía no hay clubs. Creá el primero.")).toBeInTheDocument()
   })
 
   it("un administrador abre Mi perfil y ve su nombre", async () => {
-    const perfil = { id: "admin-1", email: "ana@test.com", full_name: "Ana Perez", first_name: "Ana", last_name: "Perez", phone: null }
+    const perfil = {
+      id: "admin-1",
+      email: "ana@test.com",
+      full_name: "Ana Perez",
+      first_name: "Ana",
+      last_name: "Perez",
+      phone: null,
+    }
     const { client } = crearClienteFalso(SESION_DE_PRUEBA, {
       platform_admins: [ADMIN, { data: perfil, error: null }],
     })
@@ -62,7 +65,10 @@ describe("PanelAdmin", () => {
     const { client } = crearClienteFalso(SESION_DE_PRUEBA, {
       platform_admins: [ADMIN],
       clubs: [{ data: [CLUB_CENTRO, OTRO], error: null }],
-      club_settings: [{ data: { palette: "esmeralda" }, error: null }, { data: { palette: "rosa" }, error: null }],
+      club_settings: [
+        { data: { palette: "esmeralda" }, error: null },
+        { data: { palette: "rosa" }, error: null },
+      ],
     })
     render(<PanelAdmin client={client} authUserId="auth-admin-1" />)
     const raiz = document.documentElement
@@ -80,7 +86,10 @@ describe("PanelAdmin", () => {
   it("recargar vuelve al mismo club y la misma seccion", async () => {
     const falso = crearClienteFalso(SESION_DE_PRUEBA, {
       platform_admins: [ADMIN, ADMIN],
-      clubs: [{ data: [CLUB_CENTRO], error: null }, { data: [CLUB_CENTRO], error: null }],
+      clubs: [
+        { data: [CLUB_CENTRO], error: null },
+        { data: [CLUB_CENTRO], error: null },
+      ],
     })
     const { unmount } = render(<PanelAdmin client={falso.client} authUserId="auth-admin-1" />)
     await userEvent.click(await screen.findByRole("button", { name: /Club Centro/ }))
@@ -116,7 +125,7 @@ describe("PanelAdmin", () => {
     await userEvent.click(screen.getByRole("button", { name: "Historial" }))
     window.history.replaceState(null, "", "/#/club/club-1/dashboard")
     window.dispatchEvent(new PopStateEvent("popstate"))
-    expect(await screen.findByText(/Esta sección todavía no tiene datos/)).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Dashboard", level: 1 })).toBeInTheDocument()
 
     window.history.replaceState(null, "", "/#/clubs")
     window.dispatchEvent(new PopStateEvent("popstate"))
@@ -137,7 +146,10 @@ describe("PanelAdmin", () => {
   it("crea un club enviando solo las columnas permitidas y lo muestra en la lista", async () => {
     const falso = crearClienteFalso(SESION_DE_PRUEBA, {
       platform_admins: [ADMIN],
-      clubs: [{ data: [], error: null }, { data: CLUB_CENTRO, error: null }],
+      clubs: [
+        { data: [], error: null },
+        { data: CLUB_CENTRO, error: null },
+      ],
     })
     render(<PanelAdmin client={falso.client} authUserId="auth-admin-1" />)
 
@@ -191,7 +203,7 @@ describe("PanelAdmin", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Club Centro/ }))
 
     expect(titulosDelMenu("Menú de Club Centro")).toEqual([
-      "DashboardEn desarrollo",
+      "Dashboard",
       "Ventas",
       "Productos",
       "Stock en barra",
@@ -204,7 +216,9 @@ describe("PanelAdmin", () => {
       "Historial",
       "Configuración",
     ])
-    expect(screen.getByText(/Esta sección todavía no tiene datos/)).toBeInTheDocument()
+    // Al abrir el club entra al Dashboard de la noche (ya no es un aviso).
+    expect(await screen.findByRole("heading", { name: "Dashboard", level: 1 })).toBeInTheDocument()
+    expect(screen.queryByText(/Esta sección todavía no tiene datos/)).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole("button", { name: "Todos los clubs" }))
     expect(screen.getByRole("list", { name: "Menú de Plataforma" })).toBeInTheDocument()

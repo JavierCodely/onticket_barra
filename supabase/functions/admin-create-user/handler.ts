@@ -68,7 +68,7 @@ function respuestaPorErrorDeBase(error: ErrorBase, cors: Record<string, string>)
 
 export function crearHandler(deps: Dependencias) {
   return conErrorInterno("admin-create-user", deps.origenPanel, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origenPanel)
+    const cors = corsHeaders(deps.origenPanel, req)
 
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method !== "POST") {

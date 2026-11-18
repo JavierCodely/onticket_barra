@@ -179,10 +179,62 @@ describe("VentasPage", () => {
     expect(screen.queryByRole("list", { name: /Impuestos de/ })).toBeNull()
   })
 
+  it("los filtros están ocultos y se abren con el botón Filtros, que cuenta los activos", async () => {
+    const falso = clienteVentas()
+    render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    await screen.findByRole("button", { name: "Venta C1-000001" })
+    const boton = screen.getByRole("button", { name: /^Filtros/ })
+    expect(boton).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByLabelText("Método de pago")).not.toBeInTheDocument()
+    expect(screen.getByText("Noche en curso")).toBeInTheDocument()
+
+    await userEvent.click(boton)
+    expect(boton).toHaveAttribute("aria-expanded", "true")
+    await userEvent.selectOptions(screen.getByLabelText("Método de pago"), "pix")
+    await userEvent.selectOptions(screen.getByLabelText("Estado"), "pending")
+    expect(screen.getByLabelText("2 filtros activos")).toBeInTheDocument()
+
+    // Cerrar no borra los filtros; Limpiar si (la noche queda)
+    await userEvent.click(boton)
+    expect(screen.queryByLabelText("Método de pago")).not.toBeInTheDocument()
+    expect(screen.getByLabelText("2 filtros activos")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Limpiar" }))
+    expect(screen.queryByLabelText(/filtros activos/)).not.toBeInTheDocument()
+    expect(screen.getByText("Noche en curso")).toBeInTheDocument()
+  })
+
+  it("cada tipo de venta tiene su borde de color: Mercado Pago amarillo, mixto, efectivo, PIX y transferencia", async () => {
+    const mp = { ...PENDIENTE, id: "v3", ticket_number: "OL-000001", payment_methods: ["mercadopago"] }
+    const efectivo = { ...PENDIENTE, id: "v4", ticket_number: "C1-000004", payment_methods: ["cash"] }
+    const pix = { ...PENDIENTE, id: "v5", ticket_number: "C1-000005", payment_methods: ["pix"] }
+    const falso = clienteVentas({ v_sales_list: [{ data: [MIXTA, PENDIENTE, mp, efectivo, pix], error: null }] })
+    render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    const fila = async (ticket: string) => screen.findByRole("button", { name: `Venta ${ticket}` })
+    const casos: [string, string, string][] = [
+      ["OL-000001", "mercadopago", "border-l-yellow-400"],
+      ["C1-000001", "mixto", "border-l-orange-500"],
+      ["C1-000002", "transfer", "border-l-blue-500"],
+      ["C1-000004", "cash", "border-l-emerald-500"],
+      ["C1-000005", "pix", "border-l-cyan-500"],
+    ]
+    for (const [ticket, tipo, clase] of casos) {
+      const f = await fila(ticket)
+      expect(f).toHaveAttribute("data-tipo", tipo)
+      expect(f.className).toContain(clase)
+    }
+    const leyenda = within(screen.getByRole("list", { name: "Colores por tipo de venta" }))
+    for (const e of ["Mercado Pago", "Mixto", "Transferencia", "Efectivo", "PIX"]) {
+      expect(leyenda.getByText(e)).toBeInTheDocument()
+    }
+    // Solo los tipos que hay en la lista
+    expect(leyenda.queryByText("Caja RRPP")).not.toBeInTheDocument()
+  })
+
   it("filtra por metodo, cajero, estado y fechas (el hasta incluye todo el dia)", async () => {
     const falso = clienteVentas()
     render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
     await screen.findByRole("button", { name: "Venta C1-000001" })
+    await userEvent.click(screen.getByRole("button", { name: /^Filtros/ }))
 
     // solo los metodos activos, mas Mixto
     const opcionesMetodo = within(screen.getByLabelText("Método de pago"))

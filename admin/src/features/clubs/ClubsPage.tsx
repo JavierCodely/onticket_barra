@@ -44,15 +44,14 @@ export function ClubsPage({ client, adminId, onSeleccionar }: Props) {
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Clubs</h1>
           <p className="text-sm text-muted-foreground">Los clubs que administrás. Elegí uno para gestionarlo.</p>
         </div>
-        {adminId && !mostrarForm && (
-          <Button onClick={() => setMostrarForm(true)}>Nuevo club</Button>
-        )}
+        {adminId && !mostrarForm && <Button onClick={() => setMostrarForm(true)}>Nuevo club</Button>}
       </div>
 
       {!adminId && (
         <Alert>
           <AlertDescription>
-            Tu usuario no es administrador de la plataforma: no puede crear clubs.
+            Tu usuario no es administrador de la plataforma: no puede crear clubs. Si sos Caja online, cerrá sesión y
+            entrá en el modo Caja online.
           </AlertDescription>
         </Alert>
       )}
@@ -64,9 +63,7 @@ export function ClubsPage({ client, adminId, onSeleccionar }: Props) {
           onCancelar={() => setMostrarForm(false)}
           onCreado={(club) => {
             setMostrarForm(false)
-            setClubs((anteriores) =>
-              [...anteriores, club].sort((a, b) => a.name.localeCompare(b.name)),
-            )
+            setClubs((anteriores) => [...anteriores, club].sort((a, b) => a.name.localeCompare(b.name)))
           }}
         />
       )}

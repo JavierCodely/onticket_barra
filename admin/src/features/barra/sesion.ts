@@ -36,7 +36,7 @@ export type ResultadoLogin =
 // Mismas reglas que pos-login/validar.ts (la base y el alta de personal).
 const REGEX_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const REGEX_USUARIO = /^[a-z0-9][a-z0-9._-]{2,31}$/
-const REGEX_PIN = /^\d{6,8}$/
+const REGEX_PIN = /^[A-Za-z0-9]{6,12}$/
 
 export const MENSAJES = {
   credenciales: "Club, usuario o PIN incorrectos.",
@@ -57,7 +57,7 @@ export function validarPedidoBarra(p: PedidoLoginBarra): Record<string, string> 
   if (!REGEX_SLUG.test(n.club) || n.club.length > 63)
     errores.club = "Escribí el código del club (por ejemplo, club-demo)."
   if (!REGEX_USUARIO.test(n.usuario)) errores.usuario = "Escribí tu usuario."
-  if (!REGEX_PIN.test(n.pin)) errores.pin = "El PIN tiene entre 6 y 8 dígitos."
+  if (!REGEX_PIN.test(n.pin)) errores.pin = "El PIN tiene entre 6 y 12 letras o números."
   return errores
 }
 

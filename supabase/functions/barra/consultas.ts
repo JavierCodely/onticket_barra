@@ -9,6 +9,7 @@ import type { Base, Fila, Tx } from "../_shared/db.ts"
 import type { Pedido } from "./validar.ts"
 import { sqlInsert } from "../pos-upload/aplicar.ts"
 import { type Contexto as ContextoSubida, prepararFila } from "../pos-upload/validar.ts"
+import { camposDelTicket, idLlaveFirma, verificarFirmado } from "../_shared/ticket_qr.ts"
 
 export type Ctx = { clubId: string; userId: string; locationId: string }
 
@@ -133,8 +134,44 @@ const iso = (v: unknown) => new Date(v as string).toISOString()
 //   - la venta no llego (la caja vendio sin internet)  -> sin_conexion: queda el retiro
 //     con los datos del QR y la base lo aplica cuando la caja sincroniza
 // Reintentar con el mismo id devuelve lo mismo (regla 13).
-export async function retirar(base: Base, c: Ctx, id: string, datos: Record<string, unknown>): Promise<ResultadoRetiro> {
-  const saleId = String(datos.sale_id ?? "")
+// El retiro se registra solo con un ticket firmado por una caja del club
+// (revision de seguridad A1): la PWA manda qr_firmado (cuerpo || firma del
+// QR, base64url) y el servidor verifica la firma con la llave publica de la
+// caja. Los datos del retiro (venta, caja, numero, total, productos, llave)
+// salen del contenido firmado, no de lo que diga el aparato.
+export async function ticketVerificado(base: Base, c: Ctx, datos: Record<string, unknown>, ahoraMs = Date.now()) {
+  const firmado = typeof datos.qr_firmado === "string" ? datos.qr_firmado : ""
+  const idLlave = idLlaveFirma(firmado)
+  const filas = idLlave
+    ? await base.transaccion((tx) =>
+      tx.consulta(
+        `SELECT id, cash_register_id, public_key, active, retired_at
+           FROM public.qr_keys
+          WHERE id = $1 AND club_id = $2 AND purpose = 'register_signing' AND algorithm = 'Ed25519'`,
+        [idLlave, c.clubId],
+      )
+    )
+    : []
+  const llave = filas.length
+    ? {
+      id: String(filas[0].id),
+      cash_register_id: texto(filas[0].cash_register_id),
+      public_key: String(filas[0].public_key),
+      active: Boolean(filas[0].active),
+      retired_at: (filas[0].retired_at as Date | string | null) ?? null,
+    }
+    : null
+  const v = verificarFirmado(firmado, llave, c.clubId, ahoraMs)
+  if (!v.ok) throw new ErrorNegocio("ticket_invalido", `Ticket inválido: ${v.motivo}.`)
+  if (String(datos.sale_id ?? "").toLowerCase() !== v.ticket.saleId) {
+    throw new ErrorNegocio("ticket_invalido", "Ticket inválido: la venta no coincide con el ticket firmado.")
+  }
+  return { ...camposDelTicket(v.ticket), occurred_at: datos.occurred_at }
+}
+
+export async function retirar(base: Base, c: Ctx, id: string, recibido: Record<string, unknown>): Promise<ResultadoRetiro> {
+  const datos = await ticketVerificado(base, c, recibido)
+  const saleId = datos.sale_id
   return await base.transaccion(async (tx) => {
     await tx.consulta("SELECT pg_advisory_xact_lock(hashtextextended('sale_redemption:' || $1::text, 0))", [saleId])
     const venta = await tx.consulta(

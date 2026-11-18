@@ -42,7 +42,7 @@ describe("Personal: Caja online", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
     await userEvent.type(screen.getByLabelText("Nombre"), "Olga")
     await userEvent.selectOptions(screen.getByLabelText("Rol"), "cashier_online")
-    expect(screen.queryByLabelText("PIN (6 a 8 dígitos)")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("PIN (6 a 12 letras o números)")).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText("Email"), "olga@club.com")
     await userEvent.type(screen.getByLabelText("Contraseña inicial"), "clave-larga-1")
     await userEvent.click(screen.getByRole("button", { name: "Crear" }))
@@ -51,6 +51,32 @@ describe("Personal: Caja online", () => {
       {
         nombre: "admin-create-user",
         body: { club_id: CLUB, full_name: "Olga", role: "cashier_online", email: "olga@club.com", password: "clave-larga-1" },
+      },
+    ])
+  })
+
+  it("alta de una Caja online RRPP: email y contrasena, sin usuario ni PIN", async () => {
+    const RITA = { ...OLGA, id: "u8", full_name: "Rita", role: "cashier_online_rrpp", email: "rita@club.com" }
+    const falso = cliente({ "fn:admin-create-user": [{ data: RITA, error: null }] })
+    render(<PersonalPage client={falso.client} clubId={CLUB} />)
+    await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
+    await userEvent.type(screen.getByLabelText("Nombre"), "Rita")
+    await userEvent.selectOptions(screen.getByLabelText("Rol"), "cashier_online_rrpp")
+    expect(screen.queryByLabelText("PIN (6 a 12 letras o números)")).not.toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText("Email"), "rita@club.com")
+    await userEvent.type(screen.getByLabelText("Contraseña inicial"), "clave-larga-1")
+    await userEvent.click(screen.getByRole("button", { name: "Crear" }))
+    expect(await screen.findByText("Rita")).toBeInTheDocument()
+    expect(falso.invocaciones).toEqual([
+      {
+        nombre: "admin-create-user",
+        body: {
+          club_id: CLUB,
+          full_name: "Rita",
+          role: "cashier_online_rrpp",
+          email: "rita@club.com",
+          password: "clave-larga-1",
+        },
       },
     ])
   })
@@ -92,14 +118,21 @@ describe("Personal: Caja RRPP", () => {
     const opciones = within(screen.getByLabelText("Rol"))
       .getAllByRole("option")
       .map((o) => o.textContent)
-    expect(opciones).toEqual(["Cajero", "Caja RRPP", "Barra", "Caja online (Mercado Pago)", "Encargado (panel web)"])
+    expect(opciones).toEqual([
+      "Cajero",
+      "Caja RRPP",
+      "Barra",
+      "Caja online (Mercado Pago)",
+      "Caja online RRPP (Mercado Pago)",
+      "Encargado (panel web)",
+    ])
 
     await userEvent.type(screen.getByLabelText("Nombre"), "Mica")
     await userEvent.selectOptions(screen.getByLabelText("Rol"), "cashier_rrpp")
     // Entra al posnet: usuario + PIN, no email
     expect(screen.queryByLabelText("Email")).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText("Usuario"), "mica")
-    await userEvent.type(screen.getByLabelText("PIN (6 a 8 dígitos)"), "482913")
+    await userEvent.type(screen.getByLabelText("PIN (6 a 12 letras o números)"), "482913")
     await userEvent.click(screen.getByRole("button", { name: "Crear" }))
 
     expect(await screen.findByText("Mica")).toBeInTheDocument()

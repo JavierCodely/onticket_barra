@@ -32,7 +32,7 @@ export type Dependencias = {
 
 export function crearHandler(deps: Dependencias) {
   return conErrorInterno("qr-keys", deps.origen, async function handler(req: Request): Promise<Response> {
-    const cors = corsHeaders(deps.origen)
+    const cors = corsHeaders(deps.origen, req)
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors })
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)
 

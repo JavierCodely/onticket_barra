@@ -5,6 +5,7 @@
 // que la barra ve.
 import type { DireccionRecarga, FilaRecarga, StockProducto } from "./repositorio"
 import type { SesionBarra } from "./sesion"
+import { nuevoUuid } from "@/lib/uuid"
 
 export const MAX_CANTIDAD = 100000
 
@@ -45,7 +46,7 @@ export function armarRecarga(
   direccion: DireccionRecarga,
   cantidad: number,
   ahora: Date,
-  nuevoId: () => string = () => crypto.randomUUID(),
+  nuevoId: () => string = nuevoUuid,
 ): FilaRecarga {
   return {
     id: nuevoId(),

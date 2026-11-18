@@ -16,10 +16,15 @@ const ok = (data: unknown) => ({ data, error: null })
 describe("Configuración: Mercado Pago", () => {
   it("conecta por mp-cuenta, vacía los campos y muestra la cuenta (nunca el token)", async () => {
     const falso = crearClienteFalso(SESION_DE_PRUEBA, {
-      mp_accounts: [ok(null), ok({ nickname: "CLUBA", collector_id: "123456", live_mode: false, connected_at: "2026-11-17T03:00:00Z" })],
+      mp_accounts: [
+        ok(null),
+        ok({ nickname: "CLUBA", collector_id: "123456", live_mode: false, connected_at: "2026-11-17T03:00:00Z" }),
+      ],
       "fn:mp-cuenta": [ok({ ok: true, webhook_url: "x" })],
     })
-    render(<MercadoPagoConfig client={falso.client} clubId={CLUB} supabaseUrl="https://abc.supabase.co" />)
+    render(
+      <MercadoPagoConfig client={falso.client} clubId={CLUB} supabaseUrl="https://abc.supabase.co" puedeConectar />,
+    )
     expect(await screen.findByText("Sin conectar")).toBeInTheDocument()
     expect(screen.getByText(`https://abc.supabase.co/functions/v1/mp-webhook?club=${CLUB}`)).toBeInTheDocument()
 
@@ -53,17 +58,38 @@ describe("Configuración: Mercado Pago", () => {
           data: null,
           error: {
             name: "FunctionsHttpError",
-            context: new Response(JSON.stringify({ error: "Mercado Pago no aceptó el Access Token." }), { status: 400 }),
+            context: new Response(JSON.stringify({ error: "Mercado Pago no aceptó el Access Token." }), {
+              status: 400,
+            }),
           },
         },
       ],
     })
-    render(<MercadoPagoConfig client={falso.client} clubId={CLUB} supabaseUrl="https://abc.supabase.co" />)
+    render(
+      <MercadoPagoConfig client={falso.client} clubId={CLUB} supabaseUrl="https://abc.supabase.co" puedeConectar />,
+    )
     await screen.findByText("Sin conectar")
     await userEvent.type(screen.getByLabelText(/Access Token/), TOKEN)
     await userEvent.type(screen.getByLabelText("Clave secreta del webhook"), SECRETO)
     await userEvent.click(screen.getByRole("button", { name: "Conectar cuenta" }))
     expect(await screen.findByText("Mercado Pago no aceptó el Access Token.")).toBeInTheDocument()
+  })
+})
+
+describe("Configuración: Mercado Pago para el encargado", () => {
+  it("ve la cuenta y la URL del webhook, pero no puede conectar, reemplazar ni desconectar", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      mp_accounts: [
+        ok({ nickname: "CLUBA", collector_id: "123456", live_mode: true, connected_at: "2026-11-17T03:00:00Z" }),
+      ],
+    })
+    render(<MercadoPagoConfig client={falso.client} clubId={CLUB} supabaseUrl="https://abc.supabase.co" />)
+    expect(await screen.findByTestId("cuenta-mp")).toHaveTextContent("CLUBA")
+    expect(screen.getByText(`https://abc.supabase.co/functions/v1/mp-webhook?club=${CLUB}`)).toBeInTheDocument()
+    expect(screen.getByTestId("mp-solo-admin")).toHaveTextContent("Solo el administrador")
+    expect(screen.queryByLabelText(/Access Token/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /Reemplazar|Conectar|Desconectar/ })).toBeNull()
+    expect(falso.invocaciones).toEqual([])
   })
 })
 

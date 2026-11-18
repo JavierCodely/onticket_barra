@@ -7,7 +7,7 @@
 // caja y ventana de retiro. Nada del contenido se usa antes de verificar la
 // firma salvo para elegir la llave.
 import { decodificarBase45 } from "./base45"
-import { ascii, bytesAUuid, concatenar, llave32, type Bytes } from "./bytes"
+import { ascii, bytesABase64url, bytesAUuid, concatenar, llave32, type Bytes } from "./bytes"
 import {
   ETIQUETA_CIFRADO,
   ETIQUETA_FIRMA,
@@ -44,11 +44,15 @@ export interface TicketVerificado extends ContenidoTicket {
   total: string
   /** createdAtMs en ISO 8601 UTC con milisegundos. */
   createdAt: string
+  /**
+   * Texto plano firmado (cuerpo || firma) en base64url. Va al servidor al
+   * retirar: la Edge Function barra verifica la firma con la llave publica
+   * de la caja y toma los datos del retiro de aca (revision de seguridad A1).
+   */
+  firmado: string
 }
 
-export type ResultadoQr =
-  | { ok: true; ticket: TicketVerificado }
-  | { ok: false; motivo: MotivoRechazo; detalle: string }
+export type ResultadoQr = { ok: true; ticket: TicketVerificado } | { ok: false; motivo: MotivoRechazo; detalle: string }
 
 export interface OpcionesVerificacion {
   /** Hora de la barra. Por defecto Date.now(). */
@@ -75,7 +79,11 @@ function fueraDeVentana(k: LlaveQrPublica, ahoraMs: number, ventanaMs: number, t
 function buscar(llaves: LlavesBarra, id: string, purpose: string, algorithm: string): LlaveQrPublica | null {
   return (
     llaves.publicas.find(
-      (k) => k.id.toLowerCase() === id && k.purpose === purpose && k.algorithm === algorithm && k.club_id.toLowerCase() === llaves.clubId.toLowerCase(),
+      (k) =>
+        k.id.toLowerCase() === id &&
+        k.purpose === purpose &&
+        k.algorithm === algorithm &&
+        k.club_id.toLowerCase() === llaves.clubId.toLowerCase(),
     ) ?? null
   )
 }
@@ -101,13 +109,22 @@ async function descifrar(sobre: Bytes, privada: CryptoKey, barraPublica: Bytes):
     if (todoCero(secreto)) return null
     const ikm = await s.importKey("raw", secreto, "HKDF", false, ["deriveKey"])
     const clave = await s.deriveKey(
-      { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: concatenar(ascii(ETIQUETA_CIFRADO), efimera, barraPublica) },
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: new Uint8Array(0),
+        info: concatenar(ascii(ETIQUETA_CIFRADO), efimera, barraPublica),
+      },
       ikm,
       { name: "AES-GCM", length: 256 },
       false,
       ["decrypt"],
     )
-    const plano = await s.decrypt({ name: "AES-GCM", iv: nonce, additionalData: cabecera, tagLength: 128 }, clave, cifrado)
+    const plano = await s.decrypt(
+      { name: "AES-GCM", iv: nonce, additionalData: cabecera, tagLength: 128 },
+      clave,
+      cifrado,
+    )
     return new Uint8Array(plano)
   } catch {
     return null
@@ -124,7 +141,12 @@ export async function verificarYDescifrar(
   llaves: LlavesBarra,
   opciones: OpcionesVerificacion = {},
 ): Promise<ResultadoQr> {
-  const ahoraMs = opciones.ahora === undefined ? Date.now() : typeof opciones.ahora === "number" ? opciones.ahora : opciones.ahora.getTime()
+  const ahoraMs =
+    opciones.ahora === undefined
+      ? Date.now()
+      : typeof opciones.ahora === "number"
+        ? opciones.ahora
+        : opciones.ahora.getTime()
   const ventanaMs = opciones.ventanaRetiroMs ?? VENTANA_RETIRO_MS
 
   // 1) Prefijo y version
@@ -200,6 +222,7 @@ export async function verificarYDescifrar(
       barKeyId,
       total: centavosATexto(contenido.totalCentavos),
       createdAt: new Date(contenido.createdAtMs).toISOString(),
+      firmado: bytesABase64url(plano),
     },
   }
 }
@@ -213,6 +236,7 @@ export function camposRetiro(t: TicketVerificado): {
   qr_created_at: string
   qr_items: { product_id: string; quantity: number }[]
   qr_key_id: string
+  qr_firmado: string
 } {
   return {
     sale_id: t.saleId,
@@ -222,5 +246,6 @@ export function camposRetiro(t: TicketVerificado): {
     qr_created_at: t.createdAt,
     qr_items: t.items.map((i: ItemTicket) => ({ product_id: i.productId, quantity: i.quantity })),
     qr_key_id: t.signingKeyId,
+    qr_firmado: t.firmado,
   }
 }

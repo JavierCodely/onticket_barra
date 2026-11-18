@@ -49,7 +49,9 @@ export type PedidoOrden = {
   vence?: string // ISO 8601, por ejemplo PT10M
 }
 
-export type CuentaMP = { id: string; nickname: string | null; siteId: string | null }
+// esPrueba: la cuenta es de prueba segun Mercado Pago (tag "test_user" de
+// GET /users/me; revision de seguridad M2).
+export type CuentaMP = { id: string; nickname: string | null; siteId: string | null; esPrueba: boolean }
 
 export type ClienteMP = {
   crearOrdenQR: (p: PedidoOrden) => Promise<OrdenMP>
@@ -184,7 +186,8 @@ export function clienteMP(token: string, f: typeof fetch = fetch): ClienteMP {
       const d = (await pedir("GET", "/users/me")) as Record<string, unknown> | null
       const id = texto(d?.id)
       if (!id || !/^\d{1,20}$/.test(id)) throw new ErrorMP(502, "cuenta_invalida")
-      return { id, nickname: texto(d?.nickname), siteId: texto(d?.site_id) }
+      const tags = Array.isArray(d?.tags) ? (d?.tags as unknown[]) : []
+      return { id, nickname: texto(d?.nickname), siteId: texto(d?.site_id), esPrueba: tags.includes("test_user") }
     },
     cajaExiste: async (externalId) => {
       if (!/^[A-Za-z0-9]{1,40}$/.test(externalId)) return false

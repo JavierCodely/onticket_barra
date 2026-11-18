@@ -49,7 +49,12 @@ export function validarClub(datos: DatosClub): Resultado<DatosClub, ErroresClub>
   if (Object.keys(errores).length > 0) return { ok: false, errores }
   return {
     ok: true,
-    valor: { name, slug, timezone, businessDayStartHour: datos.businessDayStartHour },
+    valor: {
+      name,
+      slug,
+      timezone,
+      businessDayStartHour: datos.businessDayStartHour,
+    },
   }
 }
 
@@ -166,14 +171,31 @@ export function validarMovimiento(datos: DatosMovimiento): Resultado<FilaMovimie
     return {
       ok: true,
       valor: [
-        { ...base, location_id: datos.ubicacionId, movement_type: "transfer_out", quantity: -cantidad },
-        { ...base, location_id: datos.destinoId, movement_type: "transfer_in", quantity: cantidad },
+        {
+          ...base,
+          location_id: datos.ubicacionId,
+          movement_type: "transfer_out",
+          quantity: -cantidad,
+        },
+        {
+          ...base,
+          location_id: datos.destinoId,
+          movement_type: "transfer_in",
+          quantity: cantidad,
+        },
       ],
     }
   }
   return {
     ok: true,
-    valor: [{ ...base, location_id: datos.ubicacionId, movement_type: datos.tipo, quantity: cantidad }],
+    valor: [
+      {
+        ...base,
+        location_id: datos.ubicacionId,
+        movement_type: datos.tipo,
+        quantity: cantidad,
+      },
+    ],
   }
 }
 
@@ -194,18 +216,45 @@ export type DatosPersonal = {
 
 export type PedidoPersonal =
   | { full_name: string; role: RolPosnet; username: string; pin: string }
-  | { full_name: string; role: "club_admin" | "cashier_online"; email: string; password: string }
+  | {
+      full_name: string
+      role: "club_admin" | "cashier_online" | "cashier_online_rrpp"
+      email: string
+      password: string
+    }
 
 export type ErroresPersonal = Partial<Record<keyof DatosPersonal, string>>
 
 const REGEX_USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/
+// Usuario del posnet y la barra: al escribir se pasa a minusculas y se
+// descartan espacios, tildes y simbolos (el teclado del celular mete
+// espacios, mayusculas y autocorreccion). "Agus Caja 321" -> "aguscaja321".
+export function limpiarUsuario(v: string): string {
+  return v
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9._-]/g, "")
+    .slice(0, 32)
+}
+
 const REGEX_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+// PIN: 6 a 12 letras o numeros (distingue mayusculas), como las Edge Functions.
+export const REGEX_PIN = /^[A-Za-z0-9]{6,12}$/
+export const MENSAJE_PIN = "El PIN debe tener entre 6 y 12 letras o números."
+export const MENSAJE_PIN_TRIVIAL = "El PIN es demasiado fácil de adivinar (ej: 123456, 111111 o abcdef)."
+// Lo que no puede ir en un PIN se descarta al escribir.
+export const limpiarPin = (v: string) => v.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)
+
 export function esPinTrivial(pin: string): boolean {
-  if (/^(\d)\1+$/.test(pin)) return true
-  const digitos = [...pin].map(Number)
-  const pasos = digitos.slice(1).map((d, i) => d - digitos[i])
-  return pasos.every((p) => p === 1) || pasos.every((p) => p === -1)
+  const p = pin.toLowerCase()
+  if (/^(.)\1+$/.test(p)) return true
+  // Escaleras de numeros o de letras: 123456, 987654, abcdef, zyxwvu.
+  if (!/^(\d+|[a-z]+)$/.test(p)) return false
+  const codigos = [...p].map((c) => c.charCodeAt(0))
+  const pasos = codigos.slice(1).map((c, i) => c - codigos[i])
+  return pasos.every((x) => x === 1) || pasos.every((x) => x === -1)
 }
 
 export function validarPersonal(datos: DatosPersonal): Resultado<PedidoPersonal, ErroresPersonal> {
@@ -213,22 +262,27 @@ export function validarPersonal(datos: DatosPersonal): Resultado<PedidoPersonal,
   const full_name = datos.fullName.trim()
   if (!full_name) errores.fullName = "Ingresá el nombre."
 
-  if (datos.role === "club_admin" || datos.role === "cashier_online") {
+  if (datos.role === "club_admin" || datos.role === "cashier_online" || datos.role === "cashier_online_rrpp") {
     const email = datos.email.trim().toLowerCase()
     if (!REGEX_EMAIL.test(email)) errores.email = "Ingresá un email válido."
     if (datos.password.length < 8) errores.password = "La contraseña debe tener al menos 8 caracteres."
     if (Object.keys(errores).length > 0) return { ok: false, errores }
-    return { ok: true, valor: { full_name, role: datos.role, email, password: datos.password } }
+    return {
+      ok: true,
+      valor: { full_name, role: datos.role, email, password: datos.password },
+    }
   }
 
-  const username = datos.username.trim().toLowerCase()
-  if (!REGEX_USERNAME.test(username)) {
-    errores.username = "De 3 a 32 caracteres: minúsculas, números, punto, guion o guion bajo."
-  }
-  if (!/^\d{6,8}$/.test(datos.pin)) errores.pin = "El PIN debe tener entre 6 y 8 dígitos."
-  else if (esPinTrivial(datos.pin)) errores.pin = "El PIN es demasiado fácil de adivinar (ej: 123456 o 111111)."
+  const username = limpiarUsuario(datos.username)
+  if (username.length < 3) errores.username = "El usuario debe tener al menos 3 letras o números."
+  else if (!REGEX_USERNAME.test(username)) errores.username = "El usuario tiene que empezar con una letra o un número."
+  if (!REGEX_PIN.test(datos.pin)) errores.pin = MENSAJE_PIN
+  else if (esPinTrivial(datos.pin)) errores.pin = MENSAJE_PIN_TRIVIAL
   if (Object.keys(errores).length > 0) return { ok: false, errores }
-  return { ok: true, valor: { full_name, role: datos.role, username, pin: datos.pin } }
+  return {
+    ok: true,
+    valor: { full_name, role: datos.role, username, pin: datos.pin },
+  }
 }
 
 export type DatosProducto = {
@@ -300,7 +354,10 @@ export function validarTopeRrpp(texto: string): Resultado<string | null, string>
   if (valor === "") return { ok: true, valor: null }
   if (valor.startsWith("-")) return { ok: false, errores: "El tope no puede ser negativo." }
   if (!REGEX_TOPE.test(valor)) {
-    return { ok: false, errores: "Monto inválido (ej: 50000 o 50000.50). Dejalo vacío para no poner tope." }
+    return {
+      ok: false,
+      errores: "Monto inválido (ej: 50000 o 50000.50). Dejalo vacío para no poner tope.",
+    }
   }
   return { ok: true, valor }
 }
@@ -310,10 +367,14 @@ export function validarTopeRrpp(texto: string): Resultado<string | null, string>
 // ---------------------------------------------------------------------
 export function validarCargaBarra(texto: string, disponible: number): Resultado<number, string> {
   const valor = texto.trim()
-  if (!/^\d+$/.test(valor) || Number(valor) <= 0) return { ok: false, errores: "Ingresá una cantidad entera mayor a 0." }
+  if (!/^\d+$/.test(valor) || Number(valor) <= 0)
+    return { ok: false, errores: "Ingresá una cantidad entera mayor a 0." }
   const cantidad = Number(valor)
   if (cantidad > disponible) {
-    return { ok: false, errores: `En el depósito hay ${Math.max(disponible, 0)}: no se puede cargar más que eso.` }
+    return {
+      ok: false,
+      errores: `En el depósito hay ${Math.max(disponible, 0)}: no se puede cargar más que eso.`,
+    }
   }
   return { ok: true, valor: cantidad }
 }
@@ -339,22 +400,33 @@ export function validarFoto(archivo: { type: string; size: number }): string | n
 export function calcularAjusteConteo(texto: string, enBarra: number): Resultado<number, string> {
   const valor = texto.trim()
   if (!/^\d+$/.test(valor) || Number(valor) > MAXIMO_UNIDADES) {
-    return { ok: false, errores: "Ingresá la cantidad que hay en la barra (entero, 0 o más)." }
+    return {
+      ok: false,
+      errores: "Ingresá la cantidad que hay en la barra (entero, 0 o más).",
+    }
   }
   const diferencia = Number(valor) - enBarra
-  if (diferencia === 0) return { ok: false, errores: "Es la misma cantidad que figura: no hay nada que corregir." }
+  if (diferencia === 0)
+    return {
+      ok: false,
+      errores: "Es la misma cantidad que figura: no hay nada que corregir.",
+    }
   return { ok: true, valor: diferencia }
 }
 
 // Devolver al deposito: no mas de lo que hay en la barra.
 export function validarDevolucion(texto: string, enBarra: number): Resultado<number, string> {
   const valor = texto.trim()
-  if (!/^\d+$/.test(valor) || Number(valor) <= 0) return { ok: false, errores: "Ingresá una cantidad entera mayor a 0." }
+  if (!/^\d+$/.test(valor) || Number(valor) <= 0)
+    return { ok: false, errores: "Ingresá una cantidad entera mayor a 0." }
   const cantidad = Number(valor)
   if (cantidad > enBarra) {
     return {
       ok: false,
-      errores: enBarra > 0 ? `En la barra hay ${enBarra}: no se puede devolver más que eso.` : "En la barra no hay stock para devolver.",
+      errores:
+        enBarra > 0
+          ? `En la barra hay ${enBarra}: no se puede devolver más que eso.`
+          : "En la barra no hay stock para devolver.",
     }
   }
   return { ok: true, valor: cantidad }

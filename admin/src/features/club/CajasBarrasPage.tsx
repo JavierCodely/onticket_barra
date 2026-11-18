@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Pencil } from "lucide-react"
 import { Campo } from "@/features/clubs/ClubsPage"
 import {
   crearBarra,
@@ -12,6 +13,8 @@ import {
   listarCajas,
   verificarCajaMp,
   listarUbicaciones,
+  renombrarCaja,
+  renombrarUbicacion,
   type Caja,
   type Ubicacion,
 } from "@/lib/datos"
@@ -74,10 +77,17 @@ export function CajasBarrasPage({ client, clubId }: Props) {
               {barras.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Todavía no hay barras.</p>
               ) : (
-                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                <ul aria-label="Barras" className="flex flex-col divide-y divide-border rounded-md border border-border">
                   {barras.map((b) => (
                     <li key={b.id} className="p-3 text-sm">
-                      {b.name}
+                      <NombreEditable
+                        nombre={b.name}
+                        entidad="barra"
+                        onGuardar={async (nombre) => {
+                          const nueva = await renombrarUbicacion(client, b.id, nombre)
+                          setUbicaciones((prev) => prev.map((x) => (x.id === b.id ? nueva : x)))
+                        }}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -100,11 +110,18 @@ export function CajasBarrasPage({ client, clubId }: Props) {
               {cajas.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Todavía no hay cajas.</p>
               ) : (
-                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                <ul aria-label="Cajas" className="flex flex-col divide-y divide-border rounded-md border border-border">
                   {cajas.map((c) => (
                     <li key={c.id} className="flex flex-col gap-2 p-3 text-sm">
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <span>{c.name}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <NombreEditable
+                          nombre={c.name}
+                          entidad="caja"
+                          onGuardar={async (nombre) => {
+                            const nueva = await renombrarCaja(client, c.id, nombre)
+                            setCajas((prev) => prev.map((x) => (x.id === c.id ? nueva : x)))
+                          }}
+                        />
                         <span className="text-muted-foreground">
                           Vende desde: {nombreUbicacion(c.inventory_location_id)}
                         </span>
@@ -145,6 +162,107 @@ function mensajeDeError(err: unknown, entidad: string): string {
   return mensaje.includes("_club_name")
     ? `Ya hay una ${entidad} con ese nombre en este club.`
     : `No se pudo crear la ${entidad}. Intentá de nuevo.`
+}
+
+// Nombre con boton Editar: se cambia en el lugar (Guardar / Cancelar).
+function NombreEditable({
+  nombre,
+  entidad,
+  onGuardar,
+}: {
+  nombre: string
+  entidad: "caja" | "barra"
+  onGuardar: (nombre: string) => Promise<void>
+}) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState(nombre)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  if (!editando) {
+    return (
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="truncate">{nombre}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Editar nombre de ${nombre}`}
+          onClick={() => {
+            setTexto(nombre)
+            setError(null)
+            setEditando(true)
+          }}
+          className="size-11 shrink-0 sm:size-8"
+        >
+          <Pencil />
+        </Button>
+      </span>
+    )
+  }
+
+  async function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const limpio = texto.trim()
+    if (!limpio) {
+      setError("Ingresá el nombre.")
+      return
+    }
+    if (limpio === nombre) {
+      setEditando(false)
+      return
+    }
+    setError(null)
+    setGuardando(true)
+    try {
+      await onGuardar(limpio)
+      setEditando(false)
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : ""
+      setError(
+        mensaje.includes("_club_name")
+          ? `Ya hay una ${entidad} con ese nombre en este club.`
+          : "No se pudo guardar el nombre. Intentá de nuevo.",
+      )
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const id = `nombre-${entidad}-${nombre}`
+  return (
+    <form onSubmit={guardar} noValidate className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:flex-1">
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id={id}
+          aria-label={`Nombre de ${nombre}`}
+          value={texto}
+          maxLength={80}
+          autoFocus
+          aria-invalid={Boolean(error)}
+          onChange={(e) => setTexto(e.target.value)}
+          className="h-11 min-w-0 flex-1 sm:h-9"
+        />
+        <Button type="submit" disabled={guardando} aria-label="Guardar nombre" className="min-h-11 sm:min-h-9">
+          {guardando ? "Guardando..." : "Guardar"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={guardando}
+          onClick={() => setEditando(false)}
+          className="min-h-11 sm:min-h-9"
+        >
+          Cancelar
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  )
 }
 
 function NuevaBarraForm({ onCrear }: { onCrear: (nombre: string) => Promise<void> }) {

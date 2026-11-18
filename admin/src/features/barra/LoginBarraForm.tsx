@@ -3,6 +3,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { limpiarPin, limpiarUsuario } from "@/lib/validaciones"
 import { validarPedidoBarra, type PedidoLoginBarra } from "./sesion"
 
 type Props = {
@@ -66,7 +67,8 @@ export function LoginBarraForm({ inicial, fijos = false, textoBoton = "Entrar a 
           autoCapitalize="none"
           spellCheck={false}
           aria-invalid={Boolean(errores.usuario)}
-          onChange={(e) => setUsuario(e.target.value)}
+          autoCorrect="off"
+          onChange={(e) => setUsuario(limpiarUsuario(e.target.value))}
           className="h-11"
         />
         {errores.usuario && <p className="text-sm text-destructive">{errores.usuario}</p>}
@@ -76,12 +78,12 @@ export function LoginBarraForm({ inicial, fijos = false, textoBoton = "Entrar a 
         <Input
           id="barra-pin"
           type="password"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          maxLength={8}
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={12}
           value={pin}
           aria-invalid={Boolean(errores.pin)}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
+          onChange={(e) => setPin(limpiarPin(e.target.value))}
           className="h-11 tracking-widest"
         />
         {errores.pin && <p className="text-sm text-destructive">{errores.pin}</p>}

@@ -38,6 +38,8 @@ Caja online consulta el estado cada 3 s (respaldo del webhook)  →  "Pagado · 
 
 ## 3. Crear la sucursal y la caja (POS) en Mercado Pago
 
+> Comandos listos para copiar (PowerShell y bash, varios clubs y cajas, errores comunes): **[MERCADO_PAGO_CAJAS.md](MERCADO_PAGO_CAJAS.md)**.
+
 Cada **caja de Onticket** que vaya a cobrar con QR necesita una **caja (POS) de Mercado Pago**, dentro de una **sucursal (store)**. Se crean por API con el Access Token del club (desde una terminal, una sola vez).
 
 Escribí el token en una variable de la terminal sin dejarlo en el historial, por ejemplo con `read -s MP_TOKEN` (y pegalo cuando lo pida).
@@ -106,7 +108,7 @@ Al terminar, borrá la variable con `unset MP_TOKEN`.
 3. **Conectar cuenta**. Onticket valida el token contra Mercado Pago (`GET /users/me`: tiene que ser una cuenta de Argentina) y guarda los dos secretos en Vault. Los campos se vacían y no se vuelven a mostrar.
 4. Para cambiar de cuenta, pegá las credenciales nuevas (**Reemplazar cuenta**): la anterior se retira y sus secretos se borran de Vault. **Desconectar** deja la Caja online solo con efectivo.
 
-Lo puede hacer el administrador del club o el encargado. Queda en el **Historial** (`mp_account.connected` / `mp_account.disconnected`, sin secretos).
+Lo hace **solo el administrador** de la plataforma que creó el club (el encargado ve el estado y puede verificar las cajas, pero no conectar, reemplazar ni desconectar: así nadie puede poner su propia cuenta a cobrar los QR del club). Queda en el **Historial** (`mp_account.connected` / `mp_account.disconnected`, sin secretos).
 
 ## 6. Configurar las cajas y el personal
 

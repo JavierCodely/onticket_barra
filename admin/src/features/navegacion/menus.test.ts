@@ -28,9 +28,9 @@ describe("menus del panel", () => {
     ])
   })
 
-  it("con club: Dashboard en desarrollo; Promociones todavia no se implementa; Combos e Impuestos activas", () => {
+  it("con club: todas activas, tambien el Dashboard de la noche", () => {
     const estado = Object.fromEntries(MENU_CLUB.map((o) => [o.id, o.estado]))
-    expect(estado.dashboard).toBe("en_desarrollo")
+    expect(estado.dashboard).toBe("activa")
     expect(estado.combos).toBe("activa")
     expect(estado.promociones).toBe("activa")
     expect(estado.ventas).toBe("activa")

@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13"
 import { hmacHex, manifiesto } from "../_shared/firma_mp.ts"
 import { type ClienteMP, ErrorMP, type OrdenMP } from "../_shared/mercadopago.ts"
-import { crearHandler } from "./handler.ts"
+import { crearHandler, VENTANA_PASADO_MS } from "./handler.ts"
 
 const CLUB = "c0000000-0000-0000-0000-00000000000a"
 const SECRETO = "secretowebhook1234567890"
@@ -18,26 +18,32 @@ const ORDEN: OrdenMP = {
   paidAmount: "10000.00",
 }
 
+const TS = "1731800000"
+const AHORA = 1731800000 * 1000 + 5_000
+
 function armar(leer: (id: string) => Promise<OrdenMP> = () => Promise.resolve(ORDEN), aplicar?: () => Promise<unknown>) {
   const aplicadas: OrdenMP[] = []
   const leidas: string[] = []
+  const pedidasCred: string[] = []
   const h = crearHandler({
-    credenciales: (club) => Promise.resolve(club === CLUB ? { token: "APP_USR-x", secreto: SECRETO } : null),
+    ahora: () => AHORA,
+    credenciales: (club) => (pedidasCred.push(club),
+      Promise.resolve(club === CLUB ? { token: "APP_USR-x", secreto: SECRETO } : null)),
     mp: () => ({ leerOrden: (id: string) => (leidas.push(id), leer(id)) }) as unknown as ClienteMP,
     aplicarOrden: (_club, o) => {
       aplicadas.push(o)
       return aplicar ? aplicar() : Promise.resolve({})
     },
   })
-  return { h, aplicadas, leidas }
+  return { h, aplicadas, leidas, pedidasCred }
 }
 
 async function aviso(
   h: (r: Request) => Promise<Response>,
-  opciones: { dataId?: string; club?: string; secreto?: string; cuerpo?: unknown; firma?: string | null } = {},
+  opciones: { dataId?: string; club?: string; secreto?: string; cuerpo?: unknown; firma?: string | null; ts?: string } = {},
 ) {
   const dataId = opciones.dataId ?? "ORD01"
-  const ts = "1731800000"
+  const ts = opciones.ts ?? TS
   const v1 = await hmacHex(opciones.secreto ?? SECRETO, manifiesto(dataId, "req-1", ts))
   const headers: Record<string, string> = { "x-request-id": "req-1" }
   const firma = opciones.firma === undefined ? `ts=${ts},v1=${v1}` : opciones.firma
@@ -93,4 +99,28 @@ Deno.test("Mercado Pago o la base caidos: 500 para que Mercado Pago reintente; r
   assertEquals((await aviso(base.h)).status, 500)
   const regla = armar(undefined, () => Promise.reject(Object.assign(new Error("La orden no es la del cobro"), { code: "23514" })))
   assertEquals((await aviso(regla.h)).status, 200)
+})
+
+Deno.test("sin firma o con firma mal formada: 401 sin leer credenciales (no toca la base ni Vault)", async () => {
+  for (const firma of [null, "ts=1,v1=abc", "basura", `ts=${TS}`]) {
+    const { h, pedidasCred, leidas } = armar()
+    assertEquals((await aviso(h, { firma })).status, 401, String(firma))
+    assertEquals([pedidasCred.length, leidas.length], [0, 0], String(firma))
+  }
+})
+
+Deno.test("ts fuera de la ventana: 200 ignorado sin leer credenciales; en milisegundos tambien vale", async () => {
+  const viejo = String(Math.floor((AHORA - VENTANA_PASADO_MS - 60_000) / 1000))
+  const futuro = String(Math.floor((AHORA + 11 * 60_000) / 1000))
+  for (const ts of [viejo, futuro]) {
+    const { h, pedidasCred, aplicadas } = armar()
+    const res = await aviso(h, { ts })
+    assertEquals(res.status, 200)
+    assertEquals((await res.json()).ignorado, "vencido")
+    assertEquals([pedidasCred.length, aplicadas.length], [0, 0])
+  }
+  // ts en milisegundos dentro de la ventana: se aplica
+  const { h, aplicadas } = armar()
+  assertEquals((await aviso(h, { ts: String(AHORA - 1000) })).status, 200)
+  assertEquals(aplicadas.length, 1)
 })

@@ -55,6 +55,24 @@ describe("escaneo en la barra", () => {
     ])
   })
 
+  it("manda el contenido firmado del QR para que el servidor verifique la firma (A1)", async () => {
+    const { repo } = await escanear(await ticket())
+    const firmado = repo.retirosGuardados[0].qr_firmado
+    expect(firmado).toMatch(/^[A-Za-z0-9_-]+$/)
+    // cuerpo || firma de 64 bytes, empezando por el id de la llave de firma
+    const bytes = Uint8Array.from(atob(firmado.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))
+    expect([...bytes.subarray(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join("")).toBe("f1a10000")
+    expect(bytes.length).toBeGreaterThan(64)
+  })
+
+  it("el servidor rechaza la firma del ticket: Ticket invalido, no se entrega", async () => {
+    const repo = repoEnMemoria({ ventas: [ventaConocida()], servidorRechazaTicket: true })
+    const { r } = await escanear(await ticket(), repo)
+    expect(r).toMatchObject({ tipo: "invalido", motivo: "firma_invalida" })
+    if (r.tipo === "invalido") expect(r.mensaje).toMatch(/servidor/)
+    expect(repo.retirosGuardados).toHaveLength(0)
+  })
+
   it("la caja vendio sin internet y la venta no llego: Retirado · Sin conexion, guardado con los datos del QR", async () => {
     const { r, repo } = await escanear(await ticket())
     expect(r.tipo).toBe("sin_conexion")

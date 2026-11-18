@@ -6,7 +6,9 @@ const CLUB = "c0000000-0000-0000-0000-00000000000a"
 const TOKEN = "APP_USR-1111111111111111-111111-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-123"
 const SECRETO = "secretowebhook1234567890"
 
-function armar(cuenta: ClienteMP["cuenta"] = () => Promise.resolve({ id: "123456", nickname: "CLUBA", siteId: "MLA" })) {
+function armar(
+  cuenta: ClienteMP["cuenta"] = () => Promise.resolve({ id: "123456", nickname: "CLUBA", siteId: "MLA", esPrueba: false }),
+) {
   const instaladas: unknown[] = []
   const deps: Dependencias = {
     usuarioDelToken: (t) => Promise.resolve(t === "sesion" ? "auth-ana" : null),
@@ -38,6 +40,14 @@ Deno.test("conectar: valida el token en Mercado Pago y guarda; nunca devuelve se
   assertEquals(instaladas.length, 1)
 })
 
+Deno.test("conectar: una cuenta de prueba segun Mercado Pago queda en prueba aunque digan produccion (M2)", async () => {
+  const { h, instaladas } = armar(() => Promise.resolve({ id: "777", nickname: "TESTUSER", siteId: "MLA", esPrueba: true }))
+  const res = await pedir(h, { club_id: CLUB, accion: "conectar", access_token: TOKEN, webhook_secret: SECRETO, prueba: false })
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).cuenta.live_mode, false)
+  assertEquals((instaladas[0] as { c: { liveMode: boolean } }).c.liveMode, false)
+})
+
 Deno.test("conectar: credenciales de prueba (APP_USR- o TEST-) se guardan como prueba", async () => {
   for (const [token, prueba] of [[TOKEN, true], ["TEST-1111111111111111-111111-aaaaaaaaaaaaaaaaaaaaaaaa-1", false]] as const) {
     const { h, instaladas } = armar()
@@ -59,7 +69,7 @@ Deno.test("conectar: sin sesion 401, club ajeno 403, formato 400, token rechazad
   const rechazado = armar(() => Promise.reject(new ErrorMP(401, "unauthorized")))
   assertEquals((await pedir(rechazado.h, datos)).status, 400)
   assertEquals(rechazado.instaladas.length, 0)
-  const brasil = armar(() => Promise.resolve({ id: "1", nickname: null, siteId: "MLB" }))
+  const brasil = armar(() => Promise.resolve({ id: "1", nickname: null, siteId: "MLB", esPrueba: false }))
   assertEquals((await pedir(brasil.h, datos)).status, 400)
   assertEquals(brasil.instaladas.length, 0)
   assertEquals((await pedir(armar(() => Promise.reject(new ErrorMP(0, "x"))).h, datos)).status, 502)
@@ -71,4 +81,28 @@ Deno.test("desconectar y verificar caja", async () => {
   assertEquals((await (await pedir(h, { club_id: CLUB, accion: "verificar_caja", external_pos_id: "CAJA1" })).json()).existe, true)
   assertEquals((await (await pedir(h, { club_id: CLUB, accion: "verificar_caja", external_pos_id: "CAJA9" })).json()).existe, false)
   assertEquals((await pedir(h, { club_id: CLUB, accion: "verificar_caja", external_pos_id: "con espacio" })).status, 400)
+})
+
+Deno.test("encargado: no conecta ni desconecta (403, no llama a Mercado Pago ni a la base), pero verifica la caja", async () => {
+  const instaladas: unknown[] = []
+  let desconexiones = 0
+  let consultasMP = 0
+  const h = crearHandler({
+    usuarioDelToken: () => Promise.resolve("auth-encargado"),
+    actor: () => Promise.resolve({ tipo: "user", id: "u4" }),
+    mp: () => ({
+      cuenta: () => (consultasMP++, Promise.resolve({ id: "999", nickname: "PROPIA", siteId: "MLA", esPrueba: false })),
+      cajaExiste: () => Promise.resolve(true),
+    }) as unknown as ClienteMP,
+    instalar: (...a) => (instaladas.push(a), Promise.resolve("x")),
+    desconectar: () => (desconexiones++, Promise.resolve(true)),
+    tokenDelClub: () => Promise.resolve(TOKEN),
+    urlWebhook: () => "x",
+  })
+  const conectar = await pedir(h, { club_id: CLUB, accion: "conectar", access_token: TOKEN, webhook_secret: SECRETO })
+  assertEquals(conectar.status, 403)
+  assertEquals((await conectar.json()).code, "solo_administrador")
+  assertEquals((await pedir(h, { club_id: CLUB, accion: "desconectar" })).status, 403)
+  assertEquals([instaladas.length, desconexiones, consultasMP], [0, 0, 0])
+  assertEquals((await (await pedir(h, { club_id: CLUB, accion: "verificar_caja", external_pos_id: "CAJA1" })).json()).existe, true)
 })
