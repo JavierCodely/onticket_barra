@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react"
 
 export function BotonMantener({
   onConfirmar,
-  ms = 3000,
+  ms = 1000,
   disabled = false,
   cargando = false,
   textoCargando = "Cobrando…",
@@ -94,7 +94,7 @@ export function BotonMantener({
         )}
       </span>
       <span id="ayuda-mantener" className="sr-only">
-        Mantené apretado unos segundos para confirmar.
+        Mantené apretado un segundo para confirmar.
       </span>
     </button>
   )

@@ -38,6 +38,8 @@ Caja online consulta el estado cada 3 s (respaldo del webhook)  →  "Pagado · 
 
 ## 3. Crear la sucursal y la caja (POS) en Mercado Pago
 
+> **Lo más fácil (Windows):** un asistente que pregunta todo: **[MERCADO_PAGO_CREAR_CAJA.md](MERCADO_PAGO_CREAR_CAJA.md)**.
+>
 > Comandos listos para copiar (PowerShell y bash, varios clubs y cajas, errores comunes): **[MERCADO_PAGO_CAJAS.md](MERCADO_PAGO_CAJAS.md)**.
 
 Cada **caja de Onticket** que vaya a cobrar con QR necesita una **caja (POS) de Mercado Pago**, dentro de una **sucursal (store)**. Se crean por API con el Access Token del club (desde una terminal, una sola vez).

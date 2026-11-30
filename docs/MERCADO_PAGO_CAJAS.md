@@ -2,6 +2,8 @@
 
 Comandos para crear en Mercado Pago la **sucursal** (store) de cada club y una **caja** (POS) por cada caja de Onticket que cobra con QR. Se hace **una sola vez** por caja, desde una terminal. La guía general (cuenta, webhook, pruebas) está en [MERCADO_PAGO.md](MERCADO_PAGO.md).
 
+> **Lo más fácil (Windows):** un asistente que pregunta todo: **[MERCADO_PAGO_CREAR_CAJA.md](MERCADO_PAGO_CREAR_CAJA.md)**.
+
 ```
 Cuenta de Mercado Pago
 ├── Sucursal "Club A"   (external_id CLUBA)

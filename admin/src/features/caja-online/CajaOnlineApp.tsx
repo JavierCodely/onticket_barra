@@ -59,7 +59,7 @@ type Props = {
   onSalir: () => void
   // Cada cuanto se consulta el estado del cobro (respaldo del webhook).
   intervaloMs?: number
-  // Cuanto hay que mantener apretado Cobrar (las pruebas lo acortan)
+  // Cuanto hay que mantener apretado Cobrar (por defecto, el de BotonMantener: 1 s; las pruebas lo acortan)
   mantenerMs?: number
   // Cada cuanto se vuelve a leer la caja (noche, productos, promociones).
   // Sin noche, mas seguido: al iniciarla, la caja la ve sola.
@@ -77,7 +77,7 @@ export function CajaOnlineApp({
   api,
   onSalir,
   intervaloMs = 3000,
-  mantenerMs = 3000,
+  mantenerMs,
   refrescoSinNocheMs = 5000,
   refrescoMs = 60_000,
   nuevoId = nuevoUuid,

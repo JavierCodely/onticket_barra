@@ -96,7 +96,7 @@ app-pos/                 app Android en Kotlin     (por construir)
 - **Pago mixto:** la persona escribe la parte en efectivo y el QR es por el resto. Todo en efectivo no llama a Mercado Pago.
 - **Cuenta por club:** **solo el administrador de plataforma** del club (archivo `32`; el encargado ve el estado y verifica cajas) pega el **Access Token** y la **clave secreta del webhook** en Configuración; van a **Supabase Vault** (Edge Function `mp-cuenta`) y no se vuelven a mostrar. Cada caja que cobra con QR tiene su caja de Mercado Pago (`cash_registers.mp_external_pos_id`). Guía: `docs/MERCADO_PAGO.md`. Agente: `mercadopago-dev`.
 - **Caja online RRPP** (`cashier_online_rrpp`, archivo `33`; decidido por el dueño del proyecto el 2026-11-18): la misma pantalla. **Cobrar** abre primero el modal del beneficio: **Free** (motivo y se confirma **manteniendo apretado** "Entregar free", con carga; no pasa por el modal de pago), **Descuento %** o **Precio fijo** (valor y motivo; la base cotiza el total y se sigue al modal de pago de siempre) o **Cobrar sin descuento**. Reglas 58 a 62.
-- Pantalla: arriba **Combos** y **Promociones** (con su cantidad), debajo las categorías (**Todas** y cada una) y búsqueda; productos con foto en 3 columnas, con **"Quedan N" / "Sin stock"** de la barra (regla 50 bis); carrito cotizado por la base; **Cobrar** abre un modal con **Efectivo** (total, "Paga con" y vuelto; se cobra el total), **Mercado Pago** (QR por el total) o **Mixto** (parte en efectivo y el resto por QR), y se confirma **manteniendo apretado** Cobrar 3 s (un toque no cobra); QR en pantalla (`qrcode-generator`, SVG), consulta del estado cada 3 s y resultados **Pagado · Entregá**, **Monto distinto** (no entregar) y **Cancelado / Vencido**. Pestaña **Cobros** con los de la noche.
+- Pantalla: arriba **Combos** y **Promociones** (con su cantidad), debajo las categorías (**Todas** y cada una) y búsqueda; productos con foto en 3 columnas, con **"Quedan N" / "Sin stock"** de la barra (regla 50 bis); carrito cotizado por la base; **Cobrar** abre un modal con **Efectivo** (total, "Paga con" y vuelto; se cobra el total), **Mercado Pago** (QR por el total) o **Mixto** (parte en efectivo y el resto por QR), y se confirma **manteniendo apretado** Cobrar 1 s (un toque no cobra); QR en pantalla (`qrcode-generator`, SVG), consulta del estado cada 3 s y resultados **Pagado · Entregá**, **Monto distinto** (no entregar) y **Cancelado / Vencido**. Pestaña **Cobros** con los de la noche.
 
 ## 4. Reglas de oro
 
@@ -514,7 +514,7 @@ La sesión principal es el **orquestador**: aclara el pedido, reparte, verifica 
 - **Stock en la Caja online** (archivo `30`, prueba `220`, regla 50 bis): no cobra lo que no hay en la barra de su caja, con lo pendiente reservado; la pantalla muestra "Quedan N" / "Sin stock". Regla 11: ninguna caja vende sin stock (el posnet lo hará en el aparato).
 - **Mercado Pago dentro de Transferencia** en el resumen de Ventas (`v_night_register_summary.mercadopago_sales`, archivo `30`).
 - **Impuestos en Ventas** (archivo `31`, `v_night_tax_by_method`): neto por método, cada impuesto en rojo con "Total impuestos", columna por caja y el detalle de la venta con sus impuestos y el neto.
-- Caja online: chips de categorías, modal **Cobrar** (Efectivo con "Paga con" y vuelto, Mercado Pago, Mixto) y confirmación **manteniendo apretado** 3 s (`BotonMantener`); el carrito vacío ya no queda en "Calculando…".
+- Caja online: chips de categorías, modal **Cobrar** (Efectivo con "Paga con" y vuelto, Mercado Pago, Mixto) y confirmación **manteniendo apretado** (hoy 1 s) (`BotonMantener`); el carrito vacío ya no queda en "Calculando…".
 - Campos numéricos que no aceptan letras en todo el panel, la barra y la caja (`Input` con `inputMode` o `soloNumeros`, `lib/numeros.ts`).
 - Pruebas: SQL completa, Deno 152, panel 539. **Mutaciones:** la corrida completa se cortó por falta de memoria; se reapuntaron 6 mutaciones viejas al archivo vigente (27, 29 y 30) y se sumaron las de los archivos 30 y 31: **falta correrlas** (se pueden correr solas, sin la corrida completa).
 
@@ -551,7 +551,7 @@ La sesión principal es el **orquestador**: aclara el pedido, reparte, verifica 
 
 **Preguntas abiertas para el dueño del proyecto:**
 - **PIX de turistas brasileños en la Caja online:** el QR dinámico de Mercado Pago es argentino y una app brasileña no lo paga como Pix (Mercado Pago solo lo ofrece en la terminal Point Smart, según la prensa de 2025; no verificado contra la API de Orders). Opción propuesta: sumar **PIX** al modal de Cobrar como cobro manual (sin verificación automática, como el efectivo), con los impuestos de PIX.
-- **"Pulsador" de Cobrar:** hoy hay que mantener apretado 3 s; la alternativa es un toque con animación de 3 s.
+- **"Pulsador" de Cobrar:** hoy hay que mantener apretado 1 s (bajado de 3 s por pedido del dueño del proyecto el 2026-11-30); la alternativa es un toque con animación.
 
 **En análisis: comisiones reales de Mercado Pago** (pedido del dueño del proyecto el 2026-11-17; informe técnico entregado, **sin implementar**). Lo verificado en la documentación oficial:
 - La API de Orders (`GET /v1/orders/{id}`, `transactions.payments[]`) trae `id` (`PAY…`), `paid_amount`, `status`, `payment_method.type`/`id`, `installments` y `reference_id`, pero **no** comisión, neto ni IVA.
