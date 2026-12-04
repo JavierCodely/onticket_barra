@@ -1,5 +1,7 @@
 # Crear la sucursal y la caja de Mercado Pago (asistente)
 
+> **Ya no hace falta la terminal:** el panel crea el local y las cajas (**Configuración → Mercado Pago → Local en Mercado Pago** y **Cajas/Barras → Activar cobro con QR**; ver [MERCADO_PAGO.md](MERCADO_PAGO.md), paso 3). Este asistente queda como alternativa.
+
 Para cobrar con QR, cada **caja de Onticket** necesita su **caja (POS) de Mercado Pago**, dentro de una **sucursal**. El asistente [`mp-crear-caja.ps1`](mp-crear-caja.ps1) las crea preguntando los datos. Se hace **una sola vez por caja**.
 
 Guía completa: [MERCADO_PAGO.md](MERCADO_PAGO.md). Comandos a mano (también Mac y Linux): [MERCADO_PAGO_CAJAS.md](MERCADO_PAGO_CAJAS.md).

@@ -38,7 +38,14 @@ Caja online consulta el estado cada 3 s (respaldo del webhook)  →  "Pagado · 
 
 ## 3. Crear la sucursal y la caja (POS) en Mercado Pago
 
-> **Lo más fácil (Windows):** un asistente que pregunta todo: **[MERCADO_PAGO_CREAR_CAJA.md](MERCADO_PAGO_CREAR_CAJA.md)**.
+> **Lo más fácil: desde el panel, sin terminal** (después de conectar la cuenta, paso 5):
+>
+> 1. **Configuración → Mercado Pago → Local en Mercado Pago:** nombre, calle, número, ciudad, provincia y la ubicación (**Usar mi ubicación** estando en el local, o las coordenadas pegadas de Google Maps). **Crear el local en Mercado Pago**. Si Mercado Pago no acepta la ciudad, la pantalla muestra su lista para elegir. Se hace una vez por club (código `OT` + id del club; repetir no duplica). Si la cuenta ya tiene **una sola** sucursal (por ejemplo, creada con el asistente), se usa esa y no hace falta cargar nada.
+> 2. **Cajas/Barras:** en cada caja que cobre con QR, **Activar cobro con QR**. Crea la caja en Mercado Pago (código `OT` + id de la caja) y lo guarda solo.
+>
+> Lo puede hacer el administrador o el encargado: no cambia a qué cuenta va la plata (eso lo decide el token que conectó el administrador). Lo hace la Edge Function `mp-cuenta` con el token del club guardado en Vault; el panel nunca lo ve.
+>
+> **Asistente de Windows (alternativa):** un asistente que pregunta todo: **[MERCADO_PAGO_CREAR_CAJA.md](MERCADO_PAGO_CREAR_CAJA.md)**.
 >
 > Comandos listos para copiar (PowerShell y bash, varios clubs y cajas, errores comunes): **[MERCADO_PAGO_CAJAS.md](MERCADO_PAGO_CAJAS.md)**.
 
@@ -114,7 +121,7 @@ Lo hace **solo el administrador** de la plataforma que creó el club (el encarga
 
 ## 6. Configurar las cajas y el personal
 
-1. **Cajas/Barras:** en cada caja que cobre con QR, escribí en **Caja de Mercado Pago** el `external_id` del paso 3 y tocá **Guardar**. **Verificar** consulta si esa caja existe en la cuenta conectada.
+1. **Cajas/Barras:** en cada caja que cobre con QR, tocá **Activar cobro con QR** (paso 3), o escribí en **Caja de Mercado Pago** el `external_id` creado a mano y tocá **Guardar**. **Verificar** consulta si esa caja existe en la cuenta conectada.
 2. **Personal → Nuevo personal → Rol "Caja online (Mercado Pago)"** con email y contraseña. Después, **Editar → Caja asignada**. Sin caja asignada no puede cobrar.
 3. La persona entra desde el login en modo **Caja online** (`#/caja-online`), en un celular o tableta. Nunca ve el panel.
 

@@ -21,11 +21,11 @@ describe("vercel.json: encabezados de seguridad", () => {
     expect(deTodo["strict-transport-security"]).toMatch(/max-age=63072000/)
   })
 
-  it("la cámara solo para el propio sitio (el escáner de la barra); micrófono y ubicación no", () => {
+  it("cámara (escáner de la barra) y ubicación (local de Mercado Pago) solo para el propio sitio; micrófono no", () => {
     const permisos = deTodo["permissions-policy"]
     expect(permisos).toContain("camera=(self)")
     expect(permisos).toContain("microphone=()")
-    expect(permisos).toContain("geolocation=()")
+    expect(permisos).toContain("geolocation=(self)")
   })
 
   it("el service worker y el index.html no quedan en caché (la versión nueva llega a los teléfonos)", () => {

@@ -1,5 +1,13 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.13"
-import { centavos, clienteMP, ErrorMP, interpretarOrden, montoDeCentavos } from "./mercadopago.ts"
+import {
+  centavos,
+  clienteMP,
+  ErrorMP,
+  interpretarOrden,
+  mensajeDeError,
+  montoDeCentavos,
+  opcionesDelError,
+} from "./mercadopago.ts"
 import { firmaValida, hmacHex, manifiesto, partesFirma } from "./firma_mp.ts"
 
 type Llamada = { url: string; init: RequestInit }
@@ -153,4 +161,78 @@ Deno.test("vector conocido de HMAC-SHA256 (RFC 4231, caso 2)", async () => {
     await hmacHex("Jefe", "what do ya want for nothing?"),
     "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
   )
+})
+
+Deno.test("sucursales: lista la cuenta; sin sucursales (404) es una lista vacia", async () => {
+  const { f, llamadas } = fetchFalso([
+    {
+      status: 200,
+      cuerpo: {
+        results: [
+          { id: 5678, name: "Club Centro", external_id: "OTC1", location: { address_line: "Av. 1 742, Córdoba" } },
+          { id: "x", name: "invalida" },
+        ],
+      },
+    },
+    { status: 404, cuerpo: { message: "not found" } },
+  ])
+  const mp = clienteMP("APP_USR-t", f)
+  assertEquals(await mp.sucursales("123456"), [
+    { id: "5678", externalId: "OTC1", nombre: "Club Centro", direccion: "Av. 1 742, Córdoba" },
+  ])
+  assertEquals(llamadas[0].url, "https://api.mercadopago.com/users/123456/stores/search")
+  assertEquals(await mp.sucursales("123456"), [])
+  await assertRejects(() => mp.sucursales("../otra"), ErrorMP)
+})
+
+Deno.test("crear sucursal y caja: cuerpo como el asistente, con idempotencia y token solo en el header", async () => {
+  const { f, llamadas } = fetchFalso([
+    { status: 201, cuerpo: { id: 5678, name: "Club A", external_id: "OTC1", location: { street_name: "Av. 1", street_number: "742", city_name: "Iguazú", state_name: "Misiones" } } },
+    { status: 201, cuerpo: { id: 1 } },
+    { status: 201, cuerpo: { id: 2 } },
+  ])
+  const mp = clienteMP("APP_USR-t", f)
+  const s = await mp.crearSucursal("123456", {
+    externalId: "OTC1",
+    nombre: "Club A",
+    calle: "Av. 1",
+    numero: "742",
+    ciudad: "Iguazú",
+    provincia: "Misiones",
+    latitud: -26.02,
+    longitud: -54.6,
+  })
+  assertEquals(s, { id: "5678", externalId: "OTC1", nombre: "Club A", direccion: "Av. 1 742, Iguazú, Misiones" })
+  assertEquals(llamadas[0].url, "https://api.mercadopago.com/users/123456/stores")
+  const cuerpo = JSON.parse(String(llamadas[0].init.body))
+  assertEquals(cuerpo.external_id, "OTC1")
+  assertEquals(cuerpo.location.city_name, "Iguazú")
+  assertEquals(cuerpo.location.latitude, -26.02)
+  assertEquals(typeof (llamadas[0].init.headers as Record<string, string>)["X-Idempotency-Key"], "string")
+  await mp.crearCaja({ externalId: "OTCAJA1", nombre: "Caja 1", sucursal: s })
+  assertEquals(llamadas[1].url, "https://api.mercadopago.com/v2/pos")
+  assertEquals(JSON.parse(String(llamadas[1].init.body)), {
+    name: "Caja 1",
+    external_store_id: "OTC1",
+    external_id: "OTCAJA1",
+    config: { qr: { operating_mode: "pdv" } },
+  })
+  // Sucursal sin codigo: se usa su id.
+  await mp.crearCaja({ externalId: "OTCAJA2", nombre: "Caja 2", sucursal: { ...s, externalId: null } })
+  assertEquals(JSON.parse(String(llamadas[2].init.body)).store_id, "5678")
+  for (const l of llamadas) assertEquals(String(l.init.body).includes("APP_USR-t"), false)
+  await assertRejects(() => mp.crearCaja({ externalId: "con espacio", nombre: "x", sucursal: s }), ErrorMP)
+})
+
+Deno.test("mensaje del error con tildes y opciones validas", async () => {
+  const cuerpo = { message: "location.city_name was invalid, valid values: [Eldorado, Iguazú, \"Puerto Libertad\"]", error: "bad_request" }
+  assertEquals(mensajeDeError(cuerpo), cuerpo.message)
+  assertEquals(mensajeDeError({ errors: [{ code: "x", details: ["uno", "dos"] }] }), "uno; dos")
+  assertEquals(mensajeDeError({ cause: [{ code: 1, description: "Ciudad inválida" }] }), "Ciudad inválida")
+  assertEquals(mensajeDeError(null), "")
+  assertEquals(opcionesDelError(cuerpo.message), ["Eldorado", "Iguazú", "Puerto Libertad"])
+  assertEquals(opcionesDelError("sin lista"), [])
+  const { f } = fetchFalso([{ status: 400, cuerpo }])
+  const e = await assertRejects(() => clienteMP("APP_USR-t", f).cajaExiste("X").then(() => clienteMP("APP_USR-t", f).cuenta()), ErrorMP)
+  assertEquals((e as ErrorMP).mensaje.includes("Iguazú"), true)
 })

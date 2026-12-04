@@ -16,10 +16,10 @@ Ejecutá `27_controles_posnet.sql` y `28_recargas_barra.sql` (si faltan) y `09_p
 
 ### 2. Crear la instancia en PowerSync Cloud
 
-Paso a paso, con el SQL y las comprobaciones, en **`supabase/NUEVO_PROYECTO.md`, sección 8**. En resumen:
+Paso a paso, con el SQL y las comprobaciones, en **`supabase/NUEVO_PROYECTO.md`, paso 10.4**. En resumen:
 
 1. En <https://dashboard.powersync.com>, creá un proyecto y una instancia y conectala a Supabase con la **configuración guiada**: crea sola un usuario de solo lectura con replicación (no hace falta el `powersync_role` de la plantilla del `09`).
-2. **La configuración guiada publica todas las tablas.** Al terminar, ejecutá el SQL de limpieza de la sección 8.1 de `NUEVO_PROYECTO.md` para dejar exactamente las 28.
+2. **La configuración guiada publica todas las tablas.** Al terminar, ejecutá el SQL de limpieza de `supabase/powersync_publicacion.sql` (`NUEVO_PROYECTO.md`, paso 10.4) para dejar exactamente las 28.
 3. **Client Auth:**
    - No marques "Use Supabase Auth": el posnet no entra con Supabase Auth.
    - En **JWKS URI** poné `https://<ref>.supabase.co/functions/v1/pos-login`. Ese `GET` devuelve solo la llave pública.

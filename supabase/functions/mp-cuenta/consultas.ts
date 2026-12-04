@@ -52,3 +52,20 @@ export async function desconectar(base: Base, clubId: string, actor: Actor): Pro
   )
   return Boolean(f[0].ok)
 }
+
+// Caja activa del club, para crearle su caja de Mercado Pago (accion crear_caja).
+export async function cajaDelClub(
+  base: Base,
+  clubId: string,
+  cajaId: string,
+): Promise<{ id: string; nombre: string } | null> {
+  const f = await base.transaccion((tx) =>
+    tx.consulta(
+      `SELECT id, name
+         FROM public.cash_registers
+        WHERE id = $1 AND club_id = $2 AND active AND deleted_at IS NULL`,
+      [cajaId, clubId],
+    )
+  )
+  return f.length ? { id: String(f[0].id), nombre: String(f[0].name) } : null
+}

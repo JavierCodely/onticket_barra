@@ -9,6 +9,7 @@ import { Campo } from "@/features/clubs/ClubsPage"
 import {
   crearBarra,
   crearCaja,
+  crearCajaMp,
   guardarCajaMp,
   listarCajas,
   verificarCajaMp,
@@ -133,6 +134,14 @@ export function CajasBarrasPage({ client, clubId }: Props) {
                           setCajas((prev) => prev.map((x) => (x.id === c.id ? nueva : x)))
                         }}
                         onVerificar={(valor) => verificarCajaMp(client, clubId, valor)}
+                        onActivar={async () => {
+                          // Crea (o encuentra) la caja en Mercado Pago y guarda su
+                          // codigo como si se hubiera escrito a mano.
+                          const codigo = await crearCajaMp(client, clubId, c.id)
+                          const nueva = await guardarCajaMp(client, c.id, codigo)
+                          setCajas((prev) => prev.map((x) => (x.id === c.id ? nueva : x)))
+                          return codigo
+                        }}
                       />
                     </li>
                   ))}
@@ -370,16 +379,20 @@ function NuevaCajaForm({ barras, onCrear }: NuevaCajaProps) {
 }
 
 // Caja (POS) de Mercado Pago de la Caja online (archivo 29): el external_id
-// que se le puso al crear la caja en Mercado Pago (docs/MERCADO_PAGO.md).
-// Vacio = esta caja no cobra con QR.
+// de la caja en Mercado Pago. Vacio = esta caja no cobra con QR.
+// "Activar cobro con QR" la crea desde el panel (mp-cuenta, crear_caja) en el
+// local cargado en Configuracion; el codigo se puede seguir escribiendo a mano
+// (una caja creada con el asistente viejo).
 function CajaMercadoPago({
   caja,
   onGuardar,
   onVerificar,
+  onActivar,
 }: {
   caja: Caja
   onGuardar: (valor: string | null) => Promise<void>
   onVerificar: (valor: string) => Promise<boolean>
+  onActivar: () => Promise<string>
 }) {
   const actual = caja.mp_external_pos_id ?? ""
   const [texto, setTexto] = useState(actual)
@@ -410,6 +423,20 @@ function CajaMercadoPago({
     }
   }
 
+  async function activar() {
+    setOcupado(true)
+    setMensaje(null)
+    try {
+      const codigo = await onActivar()
+      setTexto(codigo)
+      setMensaje({ ok: true, texto: "Listo: esta caja ya cobra con QR de Mercado Pago." })
+    } catch (err) {
+      setMensaje({ ok: false, texto: err instanceof Error ? err.message : "No se pudo crear la caja en Mercado Pago." })
+    } finally {
+      setOcupado(false)
+    }
+  }
+
   async function verificar() {
     setOcupado(true)
     setMensaje(null)
@@ -429,6 +456,16 @@ function CajaMercadoPago({
 
   return (
     <form onSubmit={guardar} noValidate className="flex flex-col gap-1">
+      {actual === "" && (
+        <Button
+          type="button"
+          disabled={ocupado}
+          onClick={() => void activar()}
+          className="min-h-11 self-start sm:min-h-9"
+        >
+          {ocupado ? "Creando en Mercado Pago…" : "Activar cobro con QR"}
+        </Button>
+      )}
       <label htmlFor={id} className="text-xs text-muted-foreground">
         Caja de Mercado Pago (Caja online)
       </label>

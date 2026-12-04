@@ -79,6 +79,9 @@ function armar(
     cancelarOrden: () => Promise.resolve(orden({ status: "canceled" })),
     cuenta: () => Promise.reject(new Error("no")),
     cajaExiste: () => Promise.resolve(true),
+    sucursales: () => Promise.reject(new Error("no")),
+    crearSucursal: () => Promise.reject(new Error("no")),
+    crearCaja: () => Promise.reject(new Error("no")),
     ...opciones.mp,
   }
   const deps: Dependencias = {

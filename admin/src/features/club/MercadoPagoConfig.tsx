@@ -5,9 +5,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { pareceClavePublica } from "@/lib/coordenadas"
 import { conectarMp, desconectarMp, obtenerCuentaMp, urlWebhookMp, type CuentaMp } from "@/lib/datos"
 import { formatearFechaHora } from "@/lib/formato"
 import { supabaseUrl as urlPorDefecto } from "@/lib/supabase"
+import { MercadoPagoLocal } from "./MercadoPagoLocal"
 
 // Cuenta de Mercado Pago del club para la Caja online (archivo 29;
 // docs/MERCADO_PAGO.md). El Access Token y la clave secreta del webhook se
@@ -47,6 +49,12 @@ export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto,
     setAviso(null)
     if (!token.trim() || !secreto.trim()) {
       setError("Pegá el Access Token y la clave secreta del webhook.")
+      return
+    }
+    if (pareceClavePublica(token)) {
+      setError(
+        "Eso es la Public Key, no el Access Token. En Credenciales de Mercado Pago copiá el que dice «Access Token» (es más largo).",
+      )
       return
     }
     setEnviando(true)
@@ -90,7 +98,7 @@ export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto,
         </h2>
         <p className="text-sm text-muted-foreground">
           La Caja online cobra en la barra con un QR dinámico de Mercado Pago. Conectá la cuenta del club con el Access
-          Token de tu aplicación de Mercado Pago (Argentina). Guía paso a paso: docs/MERCADO_PAGO.md.
+          Token de tu aplicación de Mercado Pago (Argentina).
         </p>
       </div>
 
@@ -134,6 +142,8 @@ export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto,
           Solo el administrador del club puede conectar, reemplazar o desconectar la cuenta de Mercado Pago.
         </p>
       )}
+
+      {puedeConectar && <GuiaCredenciales abierta={!cuenta} />}
 
       {puedeConectar && (
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
@@ -199,6 +209,8 @@ export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto,
         </form>
       )}
 
+      {cuenta && <MercadoPagoLocal key={cuenta.collector_id} client={client} clubId={clubId} />}
+
       {confirmarBaja && (
         <p className="text-sm text-muted-foreground">
           Al desconectar, la Caja online deja de cobrar con QR (solo efectivo). Los cobros ya hechos no cambian.
@@ -215,5 +227,55 @@ export function MercadoPagoConfig({ client, clubId, supabaseUrl = urlPorDefecto,
         </p>
       )}
     </section>
+  )
+}
+
+// Pasos en la pagina de Mercado Pago para conseguir el Access Token y la clave
+// del webhook (lo unico que no se puede hacer desde Onticket sin OAuth).
+function GuiaCredenciales({ abierta }: { abierta: boolean }) {
+  return (
+    <details open={abierta} className="rounded-lg border border-border p-3 text-sm" data-testid="mp-guia">
+      <summary className="min-h-11 cursor-pointer content-center font-medium sm:min-h-0">
+        Cómo conseguir el Access Token y la clave (paso a paso)
+      </summary>
+      <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5">
+        <li>
+          Entrá a{" "}
+          <a
+            href="https://www.mercadopago.com.ar/developers/panel/app"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="font-medium text-primary underline"
+          >
+            Mercado Pago Developers → Tus integraciones
+          </a>{" "}
+          con la cuenta <strong>del club</strong> (ahí entra la plata).
+        </li>
+        <li>
+          Tocá <strong>Crear aplicación</strong>. Elegí <strong>Pagos presenciales</strong> →{" "}
+          <strong>Código QR</strong> y, si pregunta, la integración con <strong>API de Orders</strong>.
+        </li>
+        <li>
+          En la aplicación, abrí <strong>Credenciales de producción</strong> y copiá el <strong>Access Token</strong>{" "}
+          (empieza con <code>APP_USR-</code> y es largo). <em>No</em> la Public Key: también empieza con{" "}
+          <code>APP_USR-</code> pero es más corta.
+        </li>
+        <li>
+          En la misma aplicación, abrí <strong>Webhooks → Configurar notificaciones</strong>, pestaña{" "}
+          <strong>Modo productivo</strong>. Pegá la URL del webhook de arriba (botón copiar), marcá el evento{" "}
+          <strong>Order (Mercado Pago)</strong> y guardá.
+        </li>
+        <li>
+          Mercado Pago muestra la <strong>clave secreta</strong> del webhook: copiala.
+        </li>
+        <li>
+          Pegá las dos acá abajo y tocá <strong>Conectar cuenta</strong>. Después aparece el paso del local.
+        </li>
+      </ol>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Nunca mandes el Access Token por WhatsApp ni por mail: solo se pega acá. Onticket lo guarda cifrado y no lo
+        vuelve a mostrar.
+      </p>
+    </details>
   )
 }

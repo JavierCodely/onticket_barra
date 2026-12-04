@@ -12,26 +12,48 @@
 # Cada mutacion reemplaza un texto exacto de un archivo SQL. Si ese
 # texto cambio, avisa "MUTACION INVALIDA": hay que actualizarla aca.
 # Al agregar una regla nueva, agregar su mutacion al final.
+#
+# Para que tarde minutos y no horas:
+#   - cada corrida de la suite corta en el primer fallo (RUN_FAIL_FAST=1);
+#   - MUT_PARTE=k/N corre solo la parte k de N (mutaciones k, k+N, k+2N...);
+#   - MUT_FILTRO=<regex> corre solo las que coinciden por descripcion;
+#   - MUT_SIN_BASE=1 no vuelve a comprobar que la suite pase sin mutar;
+#   - mutaciones_paralelo.sh corre las N partes a la vez y junta el resultado.
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 MISSED=0
 ENV_ERRORS=0
+IDX=0
+RUN=0
+PARTE="${MUT_PARTE:-1/1}"
+PARTE_K="${PARTE%/*}"
+PARTE_N="${PARTE#*/}"
+FILTRO="${MUT_FILTRO:-}"
+if ! [[ "$PARTE_K" =~ ^[0-9]+$ && "$PARTE_N" =~ ^[0-9]+$ ]] || [ "$PARTE_N" -lt 1 ]    || [ "$PARTE_K" -lt 1 ] || [ "$PARTE_K" -gt "$PARTE_N" ]; then
+    echo "MUT_PARTE invalido: '$PARTE' (usar k/N, por ejemplo 2/8)"; exit 2
+fi
 
-run_suite() { (cd "$WORK/supabase/tests" && bash run.sh 2>&1); }
+run_suite() { (cd "$WORK/supabase/tests" && RUN_FAIL_FAST=1 bash run.sh 2>&1); }
 fresh_copy() { rm -rf "$WORK/supabase"; cp -r "$SRC" "$WORK/supabase"; }
 
-fresh_copy
-if ! run_suite | grep -q "Todas las pruebas pasaron"; then
-    echo "La suite falla SIN mutar: arreglar eso primero (bash supabase/tests/run.sh)."
-    exit 1
+if [ "${MUT_SIN_BASE:-0}" != "1" ]; then
+    fresh_copy
+    if ! run_suite | grep -q "Todas las pruebas pasaron"; then
+        echo "La suite falla SIN mutar: arreglar eso primero (bash supabase/tests/run.sh)."
+        exit 1
+    fi
+    echo "Base: la suite pasa sin mutar."
 fi
-echo "Base: la suite pasa sin mutar."
 
 # mutate <descripcion> <archivo> <texto exacto> <reemplazo>   (\n = salto de linea)
 mutate() {
     local out
+    IDX=$((IDX + 1))
+    if [ $(( (IDX - 1) % PARTE_N + 1 )) -ne "$PARTE_K" ]; then return; fi
+    if [ -n "$FILTRO" ] && ! grep -Eq -- "$FILTRO" <<<"$1"; then return; fi
+    RUN=$((RUN + 1))
     fresh_copy
     if ! python3 - "$WORK/supabase/$2" "$3" "$4" <<'PY'
 import sys
@@ -156,7 +178,7 @@ mutate "cambio cargado con la noche cerrada" sql/12_noches_y_cambio.sql \
 mutate "efectivo esperado sin el cambio" sql/30_caja_online_stock.sql \
     "COALESCE(f.opening_float, 0) + COALESCE(f.added_float, 0) + COALESCE(pay.cash_sales, 0) AS expected_cash" \
     "COALESCE(pay.cash_sales, 0) AS expected_cash"
-mutate "venta despues de parar no se marca" sql/24_caja_rrpp.sql \
+mutate "venta despues de parar no se marca" sql/33_caja_online_rrpp.sql \
     "COALESCE(s.created_at_device > n.ended_at, false)" "false"
 mutate "ventas sin tiempo real" sql/12_noches_y_cambio.sql \
     "ARRAY['sales', 'sale_payments', 'club_nights', 'cash_register_floats'] LOOP" \
@@ -181,7 +203,7 @@ mutate "image_url a cualquier sitio" sql/14_fotos_productos.sql \
     "    OR true"
 
 # ---- Asignacion de personal ------------------------------------------
-mutate "cajero asignado a una barra" sql/29_caja_online.sql \
+mutate "cajero asignado a una barra" sql/33_caja_online_rrpp.sql \
     "        IF NEW.cash_register_id IS NULL THEN\n            RAISE EXCEPTION 'A un cajero se le asigna una caja' USING ERRCODE = 'check_violation';\n        END IF;" ""
 mutate "asignaciones de otro club visibles" sql/15_asignaciones_personal.sql \
     "    FOR SELECT TO authenticated USING (club_id IN (SELECT private.visible_club_ids()));" \
@@ -289,11 +311,13 @@ mutate "combo que viene por caja" sql/22_unidades_por_caja.sql     "CHECK (units
 mutate "panel no puede editar unidades por caja" sql/22_unidades_por_caja.sql     "GRANT UPDATE (units_per_box) ON public.products TO authenticated;" ""
 
 # ---- CajaRRPP (24) -------------------------------------------------------
-mutate "cajaRRPP sin PIN" sql/29_caja_online.sql \
+# v_rrpp_issues y online_sale_create: el vigente es el archivo 36 (se mutan ahi).
+F36=sql/36_numeracion_y_fecha_de_metodo.sql
+mutate "cajaRRPP sin PIN" sql/33_caja_online_rrpp.sql \
     "(role IN ('cashier', 'cashier_rrpp', 'bartender') AND username IS NOT NULL AND pin_hash IS NOT NULL)" \
     "(role IN ('cashier', 'bartender') AND username IS NOT NULL AND pin_hash IS NOT NULL) OR role = 'cashier_rrpp'"
-mutate "cajaRRPP no se asigna a una caja" sql/29_caja_online.sql \
-    "    IF v_role IN ('cashier', 'cashier_rrpp', 'cashier_online') THEN" "    IF v_role IN ('cashier', 'cashier_online') THEN"
+mutate "cajaRRPP no se asigna a una caja" sql/33_caja_online_rrpp.sql \
+    "    IF v_role IN ('cashier', 'cashier_rrpp', 'cashier_online', 'cashier_online_rrpp') THEN" "    IF v_role IN ('cashier', 'cashier_online', 'cashier_online_rrpp') THEN"
 mutate "cajero a cajaRRPP pierde la caja" sql/24_caja_rrpp.sql \
     "    IF v_new_target IS NULL OR v_new_target IS DISTINCT FROM v_old_target THEN" \
     "    IF NEW.role IS DISTINCT FROM OLD.role THEN"
@@ -305,23 +329,23 @@ mutate "promocion y RRPP en la misma linea" sql/24_caja_rrpp.sql \
     "        AND NOT (promotion_id IS NOT NULL AND rrpp_kind IS NOT NULL)\n" ""
 mutate "free que cobra algo" sql/24_caja_rrpp.sql \
     "AND rrpp_value IS NULL AND discount_amount = quantity * unit_price" "AND rrpp_value IS NULL"
-mutate "RRPP bajo costo no se marca" sql/24_caja_rrpp.sql \
+mutate "RRPP bajo costo no se marca" $F36 \
     "AND si.line_total < si.quantity * si.unit_cost" "AND false"
-mutate "RRPP con monto mal calculado no se marca" sql/24_caja_rrpp.sql \
+mutate "RRPP con monto mal calculado no se marca" $F36 \
     "SELECT 2 WHERE ABS(si.discount_amount - e.amount) > 0.01" "SELECT 2 WHERE false"
-mutate "RRPP de un cajero comun no se marca" sql/24_caja_rrpp.sql \
+mutate "RRPP de un cajero comun no se marca" $F36 \
     "SELECT 3 WHERE NOT s.is_rrpp" "SELECT 3 WHERE false"
-mutate "impuestos en venta RRPP no se marcan" sql/24_caja_rrpp.sql \
+mutate "impuestos en venta RRPP no se marcan" $F36 \
     "     WHERE s.is_rrpp\n       AND tx.amount IS NOT NULL" "     WHERE false\n       AND tx.amount IS NOT NULL"
-mutate "venta comun sin impuestos no se marca" sql/24_caja_rrpp.sql \
-    "     WHERE NOT s.is_rrpp\n       AND pay.amount IS NOT NULL" "     WHERE false\n       AND pay.amount IS NOT NULL"
-mutate "historia anterior al impuesto marcada sin impuestos" sql/24_caja_rrpp.sql \
-    "AND tx.created_at <= s.received_at" "AND true"
-mutate "venta con impuestos marcada sin impuestos" sql/24_caja_rrpp.sql \
+mutate "venta comun sin impuestos no se marca" $F36 \
+    "     WHERE (NOT s.is_rrpp\n            -- Archivo 34" "     WHERE (false\n            -- Archivo 34"
+mutate "historia anterior al impuesto marcada sin impuestos" $F36 \
+    "AND tx.created_at <= COALESCE(och.created_at, s.received_at)" "AND true"
+mutate "venta con impuestos marcada sin impuestos" $F36 \
     "       AND NOT EXISTS (SELECT 1 FROM public.sale_taxes st" "       AND true OR NOT EXISTS (SELECT 1 FROM public.sale_taxes st"
-mutate "venta RRPP de cajero inactivo no se marca" sql/24_caja_rrpp.sql \
+mutate "venta RRPP de cajero inactivo no se marca" $F36 \
     "AND (NOT cu.active OR cu.deleted_at IS NOT NULL)" "AND false"
-mutate "venta RRPP de cajero borrado no se marca" sql/24_caja_rrpp.sql \
+mutate "venta RRPP de cajero borrado no se marca" $F36 \
     "AND (NOT cu.active OR cu.deleted_at IS NOT NULL)" "AND (NOT cu.active)"
 mutate "tope RRPP ignorado" sql/24_caja_rrpp.sql \
     "COALESCE(t.discount_amount + t.free_cost > cs.rrpp_night_limit, false) AS limit_exceeded" "false AS limit_exceeded"
@@ -342,8 +366,9 @@ mutate "free sin costo en el reporte" sql/24_caja_rrpp.sql \
 mutate "descuento RRPP contado como promocion" sql/24_caja_rrpp.sql \
     "(CASE WHEN si.promotion_id IS NOT NULL THEN si.discount_amount ELSE 0 END)::numeric(12,2) AS promotion_discount" \
     "si.discount_amount AS promotion_discount"
-mutate "venta RRPP no marcada en la lista" sql/24_caja_rrpp.sql \
-    "       s.is_rrpp\n  FROM public.sales s" "       false AS is_rrpp\n  FROM public.sales s"
+# (v_sales_list y la asignacion de personal las reemplaza el archivo 33: se mutan ahi)
+mutate "venta RRPP no marcada en la lista" sql/33_caja_online_rrpp.sql \
+    "       s.is_rrpp,\n       COALESCE(r.free_cost, 0)" "       false AS is_rrpp,\n       COALESCE(r.free_cost, 0)"
 mutate "reporte RRPP de otro club visible" sql/24_caja_rrpp.sql \
     "CREATE VIEW public.v_rrpp_night_totals\nWITH (security_invoker = true) AS" "CREATE VIEW public.v_rrpp_night_totals AS"
 mutate "reportes RRPP abiertos a anon" sql/24_caja_rrpp.sql \
@@ -494,6 +519,7 @@ mutate "el panel inserta recargas de barra" $F28 \
 F33=sql/33_caja_online_rrpp.sql
 F34=sql/34_caja_online_rrpp_impuestos.sql
 F29=sql/29_caja_online.sql
+F32=sql/32_mp_solo_administrador.sql
 mutate "caja online con PIN" $F33 \
     "(role IN ('cashier_online', 'cashier_online_rrpp') AND email IS NOT NULL AND username IS NULL AND pin_hash IS NULL)" \
     "(role IN ('cashier_online', 'cashier_online_rrpp') AND email IS NOT NULL)"
@@ -501,13 +527,13 @@ mutate "el rol de la caja online cambia" $F33 \
     "       AND OLD.role IS DISTINCT FROM NEW.role THEN" "       AND false THEN"
 mutate "caja online inactiva cobra" $F33 \
     "       AND u.active\n       AND u.deleted_at IS NULL;\n\$\$;" "       AND u.deleted_at IS NULL;\n\$\$;"
-mutate "los secretos de la cuenta vieja quedan en Vault" $F29 \
+mutate "los secretos de la cuenta vieja quedan en Vault" $F32 \
     "        UPDATE public.mp_accounts SET active = false, retired_at = now() WHERE id = v_old;\n        DELETE FROM vault.secrets s\n         WHERE s.name IN ('onticket_mp_token:' || v_old::text, 'onticket_mp_webhook:' || v_old::text);\n    END IF;\n\n    INSERT" \
     "        UPDATE public.mp_accounts SET active = false, retired_at = now() WHERE id = v_old;\n    END IF;\n\n    INSERT"
-mutate "el Access Token en la auditoria" $F29 \
+mutate "el Access Token en la auditoria" $F32 \
     "                               'live_mode', p_live_mode, 'replaces', v_old));" \
     "                               'live_mode', p_live_mode, 'replaces', v_old, 'token', p_access_token));"
-mutate "token de prueba guardado como produccion" $F29 \
+mutate "token de prueba guardado como produccion" $F32 \
     "    IF p_live_mode AND p_access_token LIKE 'TEST-%' THEN" "    IF false THEN"
 mutate "la cuenta de Mercado Pago se modifica" $F29 \
     "    IF NOT OLD.active OR NEW.active\n       OR" "    IF false\n       AND"
@@ -545,9 +571,9 @@ mutate "el cobro de otro club se aplica" $F29 \
 mutate "pago tardio sin marcar" $F29 "late_payment = (c.status <> 'pending')" "late_payment = false"
 mutate "pago tardio que se pierde" $F29 \
     "            OR (OLD.status IN ('canceled', 'expired') AND NEW.status = 'approved')) THEN" ") THEN"
-mutate "la venta de la caja online no queda entregada" $F33 \
+mutate "la venta de la caja online no queda entregada" $F36 \
     "    INSERT INTO public.sale_status_events (id, club_id, sale_id, event_type, scanned_by_user_id, occurred_at)\n    VALUES (ch.id, ch.club_id, ch.id, 'delivered', ch.cashier_user_id, now());" ""
-mutate "la venta de la caja online sin impuestos" $F33 \
+mutate "la venta de la caja online sin impuestos" $F36 \
     "    FOR t IN SELECT * FROM jsonb_array_elements(ch.taxes) LOOP" "    FOR t IN SELECT * FROM jsonb_array_elements('[]'::jsonb) LOOP"
 mutate "confirmar dos veces vuelve a aplicar el cobro" $F29 \
     "        IF ch.status = 'approved' THEN" "        IF false THEN"
@@ -583,7 +609,6 @@ mutate "impuesto en un metodo que no lo dispara" $F31 \
     "            AND p.method = ANY (string_to_array(t.applies_to_methods, ','))" \
     "            AND true"
 
-F32=sql/32_mp_solo_administrador.sql
 mutate "un encargado conecta la cuenta de Mercado Pago" $F32     "    IF p_actor_type IS DISTINCT FROM 'platform_admin' OR NOT EXISTS ("     "    IF false AND NOT EXISTS ("
 mutate "un administrador de otro club conecta la cuenta" $F32     "           AND pa.id = p_actor_id AND pa.active AND pa.deleted_at IS NULL"     "           AND pa.active AND pa.deleted_at IS NULL"
 
@@ -612,10 +637,10 @@ mutate "un free paga el impuesto fijo" $F29     "         WHERE t.club_id = p_cl
 mutate "la caja online RRPP no paga impuestos" $F34 \
     "            private.online_taxes(who.club_id, v_total, v_cash, v_mp)," \
     "            CASE WHEN who.is_rrpp THEN '[]'::jsonb ELSE private.online_taxes(who.club_id, v_total, v_cash, v_mp) END,"
-mutate "los impuestos de la caja online RRPP se marcan como error" $F34 \
+mutate "los impuestos de la caja online RRPP se marcan como error" $F36 \
     "       AND NOT EXISTS (SELECT 1 FROM public.online_charges oc" \
     "       AND true OR NOT EXISTS (SELECT 1 FROM public.online_charges oc"
-mutate "caja online RRPP sin impuestos no se marca" $F34 \
+mutate "caja online RRPP sin impuestos no se marca" $F36 \
     "            OR EXISTS (SELECT 1 FROM public.online_charges oc" \
     "            OR false AND EXISTS (SELECT 1 FROM public.online_charges oc"
 mutate "la cotizacion RRPP abierta al panel" $F33 \
@@ -660,6 +685,25 @@ mutate "dashboard: noches sin security_invoker" $F35 \
 mutate "dashboard: indicadores abiertos a anon" $F35 \
     "REVOKE EXECUTE ON FUNCTION public.dashboard_night_kpis(uuid, uuid, uuid, text) FROM PUBLIC, anon;" ""
 
+# ---- Numero por club y fecha del metodo (archivo 36) -----------------
+mutate "caja online numerada por caja" $F36 \
+    "     WHERE s.club_id = ch.club_id\n       AND s.ticket_number LIKE 'OL-%'" \
+    "     WHERE s.cash_register_id = ch.cash_register_id AND s.club_id = ch.club_id\n       AND s.ticket_number LIKE 'OL-%'"
+mutate "caja online numerada entre clubs" $F36 \
+    "     WHERE s.club_id = ch.club_id\n       AND s.ticket_number LIKE 'OL-%'" \
+    "     WHERE s.ticket_number LIKE 'OL-%'"
+mutate "el candado del numero es por caja" $F36 \
+    "'online_ticket:' || ch.club_id::text" "'online_ticket:' || ch.cash_register_id::text"
+mutate "venta anterior al metodo marcada sin impuestos" $F36 \
+    "                          AND m.created_at  <= COALESCE(och.created_at, s.received_at))" ")"
+mutate "sin impuestos por la hora del pago y no la del cobro" $F36 \
+    "                          AND m.created_at  <= COALESCE(och.created_at, s.received_at))" \
+    "                          AND m.created_at  <= s.received_at)"
+mutate "el panel escribe la fecha del metodo" $F36 \
+    "\nCOMMIT;\n" \
+    "\nGRANT INSERT (created_at) ON public.tax_payment_methods TO authenticated;\nCOMMIT;\n"
+
+echo "== Parte $PARTE: $RUN de $IDX mutaciones evaluadas =="
 if [ "$ENV_ERRORS" -ne 0 ]; then
     echo "== $ENV_ERRORS mutacion(es) sin evaluar por un problema de entorno: volver a correr =="
     exit 2

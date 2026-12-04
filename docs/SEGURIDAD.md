@@ -12,7 +12,7 @@ Registro vivo de la seguridad del proyecto: qué protección existe hoy, qué en
 
 | Área | Protección | Dónde vive | Prueba |
 |---|---|---|---|
-| Aislamiento entre clubs | `club_id` en todo, claves foráneas compuestas, una fila nunca cambia de club | `supabase/sql/01` a `33` | `030_seguridad`, `040_calidad_esquema` y cada prueba de aislamiento |
+| Aislamiento entre clubs | `club_id` en todo, claves foráneas compuestas, una fila nunca cambia de club | `supabase/sql/01` a `35` | `030_seguridad`, `040_calidad_esquema` y cada prueba de aislamiento |
 | Permisos del panel | GRANT por columna + RLS por fila; `anon` sin acceso (solo fotos públicas de productos) | `08_seguridad.sql` y siguientes | `030_seguridad`, `040_calidad_esquema` |
 | Edge Functions | Validan la sesión ellas mismas (`auth.getUser` o JWT propio de `pos-login`); club, persona y rol salen de la sesión o de la base, nunca del pedido | `supabase/functions/*` | `deno test` (173) + integración contra Postgres |
 | HTTPS | Vercel redirige http → https; Supabase solo atiende por https | hosting | — |
@@ -49,7 +49,7 @@ Sin hallazgos críticos.
 | B1 | La orden de Mercado Pago no se cotejaba con el cobro | Corregido: regla 57 |
 | B2 | Sin ventana de tiempo en el webhook | Corregido |
 | B3 | `caja-online` mostraba mensajes internos de la base | Corregido |
-| B4 | CORS abierto (`*`) | Código listo (`PANEL_ORIGIN` con varios orígenes); **falta cargarlo** (tarea **T1**) |
+| B4 | CORS abierto (`*`) | Corregido: `PANEL_ORIGIN` cargado (2026-11-30). Falta sacar `localhost` antes de producción (tarea **T1**) |
 | I1 | `online_cashier` no mira si la barra está activa | **Abierto** (tarea **T6.1**) |
 | I3 | La pantalla dependía de la dirección | Corregido: el rol decide la pantalla |
 
@@ -62,8 +62,10 @@ Sin hallazgos críticos.
 
 ### T1. Cargar `PANEL_ORIGIN` (CORS)
 Sin él, las Edge Functions responden `Access-Control-Allow-Origin: *`.
-- [ ] En Supabase → Edge Functions → Secrets, `PANEL_ORIGIN` = la URL de Vercel. Si también probás en local, agregala separada por coma, por ejemplo `https://onticket.vercel.app,http://localhost:5173`. Antes de producción, sacá `localhost`.
-- O por CLI, desde la raíz del repo: `npx supabase secrets set PANEL_ORIGIN=https://<tu-sitio>.vercel.app --project-ref ozkdunuakisdyefecozk`.
+- [x] 2026-11-30: cargado. Un origen ajeno recibe `access-control-allow-origin: http://localhost:5173` (el primero de la lista), no `*`, en `caja-online`, `barra` y `mp-cuenta`.
+- [ ] Confirmar que la URL publicada del panel esté en la lista (el valor del secreto no se puede leer) y, antes de producción, sacar `localhost`.
+- Cómo: en Supabase → Edge Functions → Secrets, `PANEL_ORIGIN` = la URL de Vercel. Si también probás en local, agregala separada por coma, por ejemplo `https://onticket.vercel.app,http://localhost:5173`. Antes de producción, sacá `localhost`.
+- O por CLI, desde la raíz del repo: `npx supabase secrets set PANEL_ORIGIN=https://<tu-sitio>.vercel.app --remote=ozkdunuakisdyefecozk`.
 - **Verificar:** en el navegador, pestaña Red, un pedido a `/functions/v1/caja-online` responde con `access-control-allow-origin` igual a tu sitio, no `*`.
 
 ### T2. Encabezados de seguridad en Vercel
@@ -78,7 +80,7 @@ Sin él, las Edge Functions responden `Access-Control-Allow-Origin: *`.
 - [ ] Verificar después de publicar en Vercel: `curl.exe -sI https://<tu-sitio>.vercel.app` muestra los encabezados (o securityheaders.com: nota A).
 
 ### T3. Configuración de Supabase Auth (dashboard)
-- [ ] Authentication → Sign In / Providers: **desactivar el registro abierto** ("Allow new users to sign up"). Los usuarios los crean el administrador o `admin-create-user`.
+- [ ] Authentication → Sign In / Providers: **desactivar el registro abierto** ("Allow new users to sign up"). Los usuarios los crean el administrador o `admin-create-user`. **Verificado el 2026-11-30: sigue abierto** (`/auth/v1/settings` → `disable_signup: false`).
 - [ ] Authentication → Attack Protection: activar **protección de contraseñas filtradas** (HaveIBeenPwned).
 - [ ] Authentication → Rate Limits: revisar los límites de inicio de sesión y de envío de emails. Dejar los valores por defecto o bajarlos; anotar aquí lo que quedó.
 - [ ] Authentication → URL Configuration: Site URL = la URL de Vercel; Redirect URLs solo tus dominios.
@@ -90,8 +92,8 @@ Sin él, las Edge Functions responden `Access-Control-Allow-Origin: *`.
 - [ ] Compilar con el proyecto correcto: la CSP solo deja conectar con `VITE_SUPABASE_URL`.
 
 ### T5. Publicar lo pendiente
-- [ ] SQL `33_caja_online_rrpp.sql` aplicado.
-- [ ] Funciones publicadas, desde la raíz del repo:
+- [x] 2026-11-30: SQL `32` a `35` aplicado. Las 89 funciones de `public` y `private` tienen el mismo cuerpo que el repo.
+- [x] 2026-11-30: las diez funciones publicadas, sin `verify_jwt`; código bajado y comparado con el repo (solo difieren comentarios y copias anteriores de módulos compartidos, sin efecto). Para volver a publicar, desde la raíz del repo:
   ```
   npx supabase functions deploy caja-online --remote=ozkdunuakisdyefecozk --no-verify-jwt
   npx supabase functions deploy admin-create-user --remote=ozkdunuakisdyefecozk --no-verify-jwt
@@ -103,7 +105,7 @@ Sin él, las Edge Functions responden `Access-Control-Allow-Origin: *`.
 - [ ] `npx supabase logout` al terminar: el token de la CLI administra toda la cuenta.
 
 ### T6. Pendientes menores de las auditorías
-- [ ] **T6.1 (I1)** `private.online_cashier` no exige que la barra de la caja esté activa (`inventory_locations.active` y `deleted_at IS NULL`). Archivo SQL nuevo (`34`), con su prueba y su mutación. Capa: `db-architect`.
+- [ ] **T6.1 (I1)** `private.online_cashier` no exige que la barra de la caja esté activa (`inventory_locations.active` y `deleted_at IS NULL`). Archivo SQL nuevo (`37`), con su prueba y su mutación. Capa: `db-architect`.
 - [ ] **T6.2** Rol de conexión propio para las Edge Functions en lugar de `postgres` (hoy cada transacción hace `SET LOCAL ROLE service_role`, pero la conexión es de superusuario).
 - [ ] **T6.3** Borrar de Vault las llaves privadas retiradas hace más de 48 h, y un "revocar ya" sin las 48 h de gracia para un posnet robado.
 - [ ] **T6.4** Tope de `sync_errors` por aparato y hora: un posnet adulterado podría llenar la tabla.
@@ -126,7 +128,7 @@ $SITIO = "https://TU-SITIO.vercel.app"   # tu URL de Vercel, sin barra al final
 $sec = Read-Host "Token de Supabase (sbp_...)" -AsSecureString
 $env:SUPABASE_ACCESS_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
 
-# T5: SQL 33 y verificacion, con psql en Docker ($env:DBURL: NUEVO_PROYECTO.md, paso 3).
+# T5 (ya hecho, 2026-11-30): SQL 33 y verificacion, con psql en Docker ($env:DBURL: NUEVO_PROYECTO.md, paso 3).
 # Ojo: "npx supabase db query --file" NO sirve (no acepta varias sentencias por archivo).
 docker run --rm -e DBURL -v "${PWD}/supabase/sql:/sql:ro" postgres:17-alpine psql "$env:DBURL" -X -v ON_ERROR_STOP=1 -f /sql/33_caja_online_rrpp.sql
 docker run --rm -e DBURL postgres:17-alpine psql "$env:DBURL" -X -c "select to_regprocedure('private.online_rrpp_quote(uuid,uuid,jsonb,text,numeric)') as archivo_33"
@@ -191,7 +193,7 @@ Ni la Data API ni las Edge Functions tienen límite por IP propio.
 - [ ] P2 y P3 cerrados.
 - [ ] Auditoría completa con `cybersecurity-auditor` sin hallazgos críticos ni altos abiertos.
 - [ ] `PANEL_ORIGIN` sin `localhost`.
-- [ ] Cuenta de Mercado Pago de producción conectada por el administrador (no la de prueba).
+- [x] 2026-11-30: cuenta de Mercado Pago de producción conectada en un club (otro club conserva la de prueba). **Ya se cobra plata real con las tareas de la sección 3 abiertas.**
 - [ ] Backups de la base activos (plan de Supabase) y probado restaurar uno.
 
 ---

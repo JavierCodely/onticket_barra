@@ -110,10 +110,10 @@ docker run --rm -e DBURL -e DESDE=25 -v "${PWD}/supabase:/supabase:ro" postgres:
 Comprobar:
 
 ```powershell
-docker run --rm -e DBURL postgres:17-alpine psql "$env:DBURL" -X -c "select count(*) as tablas_powersync from pg_publication_tables where pubname = 'powersync'" -c "select to_regclass('public.online_charges') as a29, to_regprocedure('private.online_bar_stock(uuid,uuid)') as a30, to_regclass('public.v_night_tax_by_method') as a31, to_regprocedure('private.online_rrpp_quote(uuid,uuid,jsonb,text,numeric)') as a33, pg_get_functiondef('private.online_charge_create(uuid,uuid,jsonb,numeric,text,numeric,text)'::regprocedure) like '%Archivo 34%' as a34, to_regclass('public.v_dashboard_nights') as a35" -c "select count(*) as metodos_de_pago from public.payment_methods where active"
+docker run --rm -e DBURL postgres:17-alpine psql "$env:DBURL" -X -c "select count(*) as tablas_powersync from pg_publication_tables where pubname = 'powersync'" -c "select to_regclass('public.online_charges') as a29, to_regprocedure('private.online_bar_stock(uuid,uuid)') as a30, to_regclass('public.v_night_tax_by_method') as a31, to_regprocedure('private.online_rrpp_quote(uuid,uuid,jsonb,text,numeric)') as a33, pg_get_functiondef('private.online_charge_create(uuid,uuid,jsonb,numeric,text,numeric,text)'::regprocedure) like '%Archivo 34%' as a34, to_regclass('public.v_dashboard_nights') as a35, to_regclass('public.idx_sales_club_online_ticket') as a36" -c "select count(*) as metodos_de_pago from public.payment_methods where active"
 ```
 
-Tiene que dar `tablas_powersync = 28`, las columnas `a29` a `a33` y `a35` **con nombre** (ninguna vacía), `a34 = t` y `metodos_de_pago = 4` (PIX, Transferencia, Efectivo y Mercado Pago).
+Tiene que dar `tablas_powersync = 28`, las columnas `a29` a `a33`, `a35` y `a36` **con nombre** (ninguna vacía), `a34 = t` y `metodos_de_pago = 4` (PIX, Transferencia, Efectivo y Mercado Pago).
 
 <details>
 <summary>Alternativa sin Docker: SQL Editor</summary>
@@ -122,7 +122,7 @@ Pegá cada archivo de `supabase/sql/` **completo** en Supabase → **SQL Editor*
 
 ```
 01 02 03 04 05 06 07 08
-10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35
+10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36
 09
 ```
 
@@ -408,8 +408,8 @@ Y en <https://supabase.com/dashboard/account/tokens>, **revocá** el token `onti
 
 ## Al agregar algo nuevo al proyecto
 
-- **Archivo SQL nuevo** (`34_...`): `supabase/cargar_base.sh` lo toma solo (`[1-8][0-9]_*.sql`). En un proyecto que ya existe, se aplica solo ese archivo:
-  `docker run --rm -e DBURL -v "${PWD}/supabase/sql:/sql:ro" postgres:17-alpine psql "$env:DBURL" -X -v ON_ERROR_STOP=1 -f /sql/34_<nombre>.sql` (con `$env:DBURL` del paso 3). Sumalo a la lista de la alternativa con SQL Editor y, si crea algo verificable, a las consultas de comprobación.
+- **Archivo SQL nuevo** (`37_...`): `supabase/cargar_base.sh` lo toma solo (`[1-8][0-9]_*.sql`). En un proyecto que ya existe, se aplica solo ese archivo:
+  `docker run --rm -e DBURL -v "${PWD}/supabase/sql:/sql:ro" postgres:17-alpine psql "$env:DBURL" -X -v ON_ERROR_STOP=1 -f /sql/37_<nombre>.sql` (con `$env:DBURL` del paso 3). Sumalo a la lista de la alternativa con SQL Editor y, si crea algo verificable, a las consultas de comprobación.
 - **Tabla nueva que necesita el posnet:** sumala al `09` y a `supabase/powersync_publicacion.sql`.
 - **Edge Function nueva:** sumala a `$funciones` del paso 7 (y a "Las diez").
 - **Secreto nuevo:** al paso 6.

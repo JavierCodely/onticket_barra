@@ -1632,6 +1632,87 @@ export async function verificarCajaMp(client: SupabaseClient, clubId: string, ex
   throw await errorDeEdgeFunction(error, "No se pudo verificar la caja.", "mp-cuenta")
 }
 
+// Sucursal y cajas de Mercado Pago desde el panel (mp-cuenta: sucursales,
+// crear_sucursal, crear_caja), sin abrir una terminal. No se guarda en cache:
+// lo que hay en Mercado Pago puede cambiar fuera de Onticket.
+export type SucursalMp = { id: string; nombre: string; direccion: string | null; del_club: boolean }
+export type LocalMp = {
+  nombre: string
+  calle: string
+  numero: string
+  ciudad: string
+  provincia: string
+  latitud: number
+  longitud: number
+}
+
+// Error de mp-cuenta con el campo a corregir y, si Mercado Pago las lista,
+// las opciones validas (por ejemplo las ciudades de la provincia).
+export class ErrorMp extends Error {
+  readonly code: string | null
+  readonly campo: string | null
+  readonly opciones: string[]
+  constructor(mensaje: string, code: string | null = null, campo: string | null = null, opciones: string[] = []) {
+    super(mensaje)
+    this.code = code
+    this.campo = campo
+    this.opciones = opciones
+  }
+}
+
+async function errorDeMpCuenta(error: unknown, porDefecto: string): Promise<Error> {
+  const contexto = (error as { context?: unknown }).context
+  if (contexto instanceof Response && contexto.status !== 404) {
+    try {
+      const c = (await contexto.clone().json()) as {
+        error?: string
+        code?: string
+        campo?: string | null
+        opciones?: unknown
+      }
+      if (c.error) {
+        const opciones = Array.isArray(c.opciones) ? c.opciones.filter((x): x is string => typeof x === "string") : []
+        return new ErrorMp(c.error, c.code ?? null, c.campo ?? null, opciones)
+      }
+    } catch {
+      // sigue abajo
+    }
+  }
+  return errorDeEdgeFunction(error, porDefecto, "mp-cuenta")
+}
+
+export async function listarSucursalesMp(
+  client: SupabaseClient,
+  clubId: string,
+): Promise<{ sucursales: SucursalMp[]; usada: string | null }> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", { body: { club_id: clubId, accion: "sucursales" } })
+  if (error) throw await errorDeMpCuenta(error, "No se pudo leer el local en Mercado Pago.")
+  const d = (data ?? {}) as { sucursales?: SucursalMp[]; usada?: string | null }
+  return { sucursales: Array.isArray(d.sucursales) ? d.sucursales : [], usada: d.usada ?? null }
+}
+
+export async function crearSucursalMp(client: SupabaseClient, clubId: string, local: LocalMp): Promise<SucursalMp> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", {
+    body: { club_id: clubId, accion: "crear_sucursal", ...local },
+  })
+  if (error) throw await errorDeMpCuenta(error, "No se pudo crear el local en Mercado Pago.")
+  return (data as { sucursal: SucursalMp }).sucursal
+}
+
+// Crea (o encuentra) la caja de Mercado Pago de una caja y devuelve su codigo.
+// Despues se guarda con guardarCajaMp, como si se hubiera escrito a mano.
+export async function crearCajaMp(client: SupabaseClient, clubId: string, cajaId: string): Promise<string> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", {
+    body: { club_id: clubId, accion: "crear_caja", cash_register_id: cajaId },
+  })
+  if (error) throw await errorDeMpCuenta(error, "No se pudo crear la caja en Mercado Pago.")
+  const codigo = (data as { external_pos_id?: unknown } | null)?.external_pos_id
+  if (typeof codigo !== "string" || !/^[A-Za-z0-9]{1,40}$/.test(codigo)) {
+    throw new Error("Mercado Pago no devolvió el código de la caja. Intentá de nuevo.")
+  }
+  return codigo
+}
+
 // Diagnostico de un cobro con QR (solo lectura; paso previo a la
 // conciliacion de comisiones). mp-cuenta devuelve una lista cerrada de
 // campos de la orden y del pago, sin datos del pagador.

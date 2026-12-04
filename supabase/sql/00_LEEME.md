@@ -43,6 +43,7 @@ Pegá cada archivo **completo** en Supabase → **SQL Editor** → **Run**, uno 
 | 33 | `33_caja_online_rrpp.sql` | Caja online RRPP: rol `cashier_online_rrpp` (email + contrasena, rol fijo, asignado a una caja), `private.online_rrpp_quote` (free, descuento % o precio fijo para todo el carrito, nunca bajo el costo de una linea), `online_charges.rrpp_kind/rrpp_value/rrpp_reason`, `online_charge_create` de 7 argumentos (solo la caja RRPP da beneficios, motivo obligatorio, tope de la noche, sin impuestos, free = venta al instante), `sale_items` con el beneficio, `sales.is_rrpp` tambien para este rol, `v_sales_list.rrpp_free_cost` y `rrpp_discount` |
 | 34 | `34_caja_online_rrpp_impuestos.sql` | La Caja online RRPP paga impuestos como la comun (sobre lo cobrado; un free no paga): reemplaza `online_charge_create` y `v_rrpp_issues` (sus impuestos no son error y, si faltan, `missing_taxes`). La Caja RRPP del posnet sigue sin impuestos |
 | 35 | `35_dashboard.sql` | Dashboard de la noche (solo lectura): indicadores, ventas por franja y acumuladas, desglose por metodo, caja, barra, cajero/a y producto, stock de cada barra y cantidad de alertas de control (`dashboard_night_kpis`, `dashboard_night_series`, `dashboard_night_breakdown`, `dashboard_bar_stock`, `dashboard_alert_counts`, con `dashboard_night_window` y `dashboard_night_sales`) y la vista `v_dashboard_nights`. Compara contra otra noche del mismo club a la misma altura, alineadas desde el inicio o por la hora local del club. Todo con la RLS de quien llama |
+| 36 | `36_numeracion_y_fecha_de_metodo.sql` | Numero `OL-` de la Caja online por club (reemplaza `private.online_sale_create`) y `tax_payment_methods.created_at`: `v_rrpp_issues` no marca `missing_taxes` en ventas anteriores a sumar el metodo al impuesto |
 | 90 | `90_datos_demo.sql` | **Opcional.** Club demo con productos, stock, impuestos y usuarios de posnet |
 | 91 | `91_primer_administrador.sql` | **Una vez por proyecto.** Hace administrador de plataforma a un usuario de Authentication (email en `<<< CAMBIAR`, o desde la terminal: `NUEVO_PROYECTO.md`, paso 5). Se puede repetir |
 | 99 | `99_reset_desarrollo.sql` | **Destructivo.** Borra todo. Solo desarrollo |
@@ -61,7 +62,7 @@ Si ya tenés datos reales que conservar, no ejecutes el 99: hace falta una migra
 
 ## Primeros pasos
 
-1. Ejecutá los archivos **01 a 15**.
+1. Ejecutá los archivos **01 a 36**.
 2. En **Authentication → Users → Add user**, creá tu usuario administrador.
 3. En `90_datos_demo.sql`, cambiá el email de la línea `<<< CAMBIAR` por el de ese usuario y ejecutalo.
 4. Iniciá sesión en el panel: vas a ver el Club Demo.
@@ -94,6 +95,7 @@ Sirve cualquier PostgreSQL 15 o superior. `run.sh` crea bases temporales, carga 
 | `090_asignaciones` | Cajero a caja y bartender a barra, una por persona, del mismo club; cambiar el rol la quita |
 | `160_caja_rrpp` | CajaRRPP: alta con PIN, caja asignada (cajero <-> cajaRRPP la conserva), `is_rrpp` puesto por el servidor y fijo, sin impuestos, descuento y free con motivo, bajo costo y tope marcados sin rechazar la venta, reportes por noche y jornada, auditoria del tope, aislamiento, `anon` |
 | `250_dashboard` | Dashboard: indicadores y franjas que coinciden con Ventas (`v_sales_list`, `v_night_register_summary`), comparacion a la misma altura, alineacion por la hora local del club, desgloses, stock de la barra, aislamiento entre clubs y `anon` |
+| `260_numeracion_y_fecha_de_metodo` | Números `OL-` sin repetir en un club y `missing_taxes` según la fecha en que el método se sumó al impuesto |
 
 `mutaciones.sh` termina con uno de tres resultados: todas detectadas; alguna **no detectada** (falta una prueba); o **error de entorno** (la base no respondió y hay que volver a correrlo).
 
