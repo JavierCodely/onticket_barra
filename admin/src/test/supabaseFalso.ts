@@ -28,6 +28,8 @@ export type ClienteFalso = {
   // Realtime: canales abiertos y como simular un cambio en una tabla.
   canales: { nombre: string; tablas: string[]; cerrado: boolean }[]
   emitir: (tabla: string) => void
+  // Estado de la conexion de los canales abiertos ("CHANNEL_ERROR", "SUBSCRIBED"...).
+  cambiarEstado: (estado: string) => void
   subidas: { bucket: string; ruta: string; archivo: unknown; opciones: unknown }[]
   borrados: { bucket: string; rutas: string[] }[]
 }
@@ -54,7 +56,20 @@ export function crearClienteFalso(
     let unico = false
     let escritura: Escritura | null = null
     const consulta: Record<string, unknown> = {}
-    for (const metodo of ["select", "eq", "is", "in", "gte", "lt", "lte", "contains", "order", "limit", "maybeSingle", "single"]) {
+    for (const metodo of [
+      "select",
+      "eq",
+      "is",
+      "in",
+      "gte",
+      "lt",
+      "lte",
+      "contains",
+      "order",
+      "limit",
+      "maybeSingle",
+      "single",
+    ]) {
       consulta[metodo] = (...args: unknown[]) => {
         if (metodo === "maybeSingle" || metodo === "single") unico = true
         consultas.push({ tabla, metodo, args })
@@ -86,6 +101,7 @@ export function crearClienteFalso(
 
   const canales: ClienteFalso["canales"] = []
   const oyentes: { tabla: string; canal: ClienteFalso["canales"][number]; cb: () => void }[] = []
+  const estados: { canal: ClienteFalso["canales"][number]; cb: (estado: string) => void }[] = []
   function channel(nombre: string) {
     const registro = { nombre, tablas: [] as string[], cerrado: false }
     canales.push(registro)
@@ -96,6 +112,7 @@ export function crearClienteFalso(
         return canal
       },
       subscribe: (cb?: (estado: string) => void) => {
+        if (cb) estados.push({ canal: registro, cb })
         cb?.("SUBSCRIBED")
         return canal
       },
@@ -105,6 +122,9 @@ export function crearClienteFalso(
   }
   const emitir = (tabla: string) => {
     for (const o of oyentes) if (o.tabla === tabla && !o.canal.cerrado) o.cb()
+  }
+  const cambiarEstado = (estado: string) => {
+    for (const e of estados) if (!e.canal.cerrado) e.cb(estado)
   }
 
   const subidas: ClienteFalso["subidas"] = []
@@ -151,7 +171,20 @@ export function crearClienteFalso(
     },
   } as unknown as SupabaseClient
 
-  return { client, signOut, inserciones, escrituras, consultas, rpcs, invocaciones, canales, emitir, subidas, borrados }
+  return {
+    client,
+    signOut,
+    inserciones,
+    escrituras,
+    consultas,
+    rpcs,
+    invocaciones,
+    canales,
+    emitir,
+    cambiarEstado,
+    subidas,
+    borrados,
+  }
 }
 
 // Error HTTP como lo entrega supabase-js al invocar una Edge Function.

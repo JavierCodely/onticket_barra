@@ -56,7 +56,7 @@ export function formatearPorcentaje(valor: Monto): string {
   return `${entero}${limpios ? `,${limpios}` : ""} %`
 }
 
-// "3 %" o "$50,00 por unidad", como pide CLAUDE.md (seccion 8).
+// "3 %" o "$50,00 por venta" (el fijo se cobra una vez por carrito), como pide CLAUDE.md (seccion 8).
 export function describirImpuesto(impuesto: {
   kind: "percentage" | "fixed"
   percentage: Monto | null
@@ -64,7 +64,7 @@ export function describirImpuesto(impuesto: {
 }): string {
   return impuesto.kind === "percentage"
     ? formatearPorcentaje(impuesto.percentage ?? "0")
-    : `${formatearMonto(impuesto.fixed_amount ?? "0")} por unidad`
+    : `${formatearMonto(impuesto.fixed_amount ?? "0")} por venta`
 }
 
 // Valor para editar en el formulario: sin ceros de mas ("3.0000" -> "3").

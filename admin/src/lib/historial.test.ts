@@ -229,3 +229,27 @@ describe("mi perfil: validacion", () => {
     if (!r.ok) expect(Object.keys(r.errores).sort()).toEqual(["apellido", "nombre", "telefono"])
   })
 })
+
+describe("historial: configuracion con el tope de Caja RRPP (archivo 24: solo lo que cambio)", () => {
+  const config = (details: Record<string, unknown>) =>
+    describirActividad(fila({ action: "club_settings.updated", entity_type: "club", entity_name: "Club Centro", details }), NOMBRES)
+
+  it("solo el tope: de sin tope a un monto y de un monto a sin tope", () => {
+    expect(config({ rrpp_night_limit: { from: null, to: 50000 } })).toEqual({
+      titulo: "Cambió el tope por noche de Caja RRPP",
+      detalles: ["Tope por noche de Caja RRPP: sin tope → $50.000,00"],
+    })
+    expect(config({ rrpp_night_limit: { from: "50000.00", to: null } }).detalles).toEqual([
+      "Tope por noche de Caja RRPP: $50.000,00 → sin tope",
+    ])
+  })
+
+  it("paleta y tope en el mismo cambio", () => {
+    expect(
+      config({ palette: { from: "violeta", to: "azul" }, rrpp_night_limit: { from: 1000, to: 2500.5 } }),
+    ).toEqual({
+      titulo: "Cambió la configuración del club",
+      detalles: ["Paleta: Violeta → Azul", "Tope por noche de Caja RRPP: $1.000,00 → $2.500,50"],
+    })
+  })
+})

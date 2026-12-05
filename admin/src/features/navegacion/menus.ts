@@ -52,7 +52,7 @@ export const MENU_GLOBAL: OpcionMenu<SeccionGlobal>[] = [
 
 // Al seleccionar un club, en este orden.
 export const MENU_CLUB: OpcionMenu<SeccionClub>[] = [
-  { id: "dashboard", titulo: "Dashboard", estado: "en_desarrollo", icono: LayoutDashboard },
+  { id: "dashboard", titulo: "Dashboard", estado: "activa", icono: LayoutDashboard },
   { id: "ventas", titulo: "Ventas", estado: "activa", icono: Receipt },
   { id: "productos", titulo: "Productos", estado: "activa", icono: Package },
   { id: "stock_barra", titulo: "Stock en barra", estado: "activa", icono: GlassWater },

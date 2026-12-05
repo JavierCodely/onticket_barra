@@ -47,7 +47,7 @@ describe("ControlNoche", () => {
     const falso = crearClienteFalso(SESION_DE_PRUEBA, { cash_registers: [{ data: CAJAS, error: null }] })
     render(<ControlNoche client={falso.client} clubId={CLUB} estado={estado(null)} />)
     await userEvent.click(screen.getByRole("button", { name: "Iniciar noche" }))
-    await userEvent.type(await screen.findByLabelText("Cambio de Caja 1 ($)"), "abc")
+    await userEvent.type(await screen.findByLabelText("Cambio de Caja 1 ($)"), "1,2,3")
     const botones = screen.getAllByRole("button", { name: "Iniciar noche" })
     await userEvent.click(botones[botones.length - 1])
 
@@ -58,7 +58,9 @@ describe("ControlNoche", () => {
   it("INICIAR: si ya hay una noche abierta lo avisa", async () => {
     const falso = crearClienteFalso(SESION_DE_PRUEBA, {
       cash_registers: [{ data: [], error: null }],
-      club_nights: [{ data: null, error: { message: 'duplicate key value violates unique constraint "uq_club_nights_one_open"' } }],
+      club_nights: [
+        { data: null, error: { message: 'duplicate key value violates unique constraint "uq_club_nights_one_open"' } },
+      ],
     })
     render(<ControlNoche client={falso.client} clubId={CLUB} estado={estado(null)} />)
     await userEvent.click(screen.getByRole("button", { name: "Iniciar noche" }))

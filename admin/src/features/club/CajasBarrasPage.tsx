@@ -4,12 +4,18 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Pencil } from "lucide-react"
 import { Campo } from "@/features/clubs/ClubsPage"
 import {
   crearBarra,
   crearCaja,
+  crearCajaMp,
+  guardarCajaMp,
   listarCajas,
+  verificarCajaMp,
   listarUbicaciones,
+  renombrarCaja,
+  renombrarUbicacion,
   type Caja,
   type Ubicacion,
 } from "@/lib/datos"
@@ -72,10 +78,17 @@ export function CajasBarrasPage({ client, clubId }: Props) {
               {barras.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Todavía no hay barras.</p>
               ) : (
-                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                <ul aria-label="Barras" className="flex flex-col divide-y divide-border rounded-md border border-border">
                   {barras.map((b) => (
                     <li key={b.id} className="p-3 text-sm">
-                      {b.name}
+                      <NombreEditable
+                        nombre={b.name}
+                        entidad="barra"
+                        onGuardar={async (nombre) => {
+                          const nueva = await renombrarUbicacion(client, b.id, nombre)
+                          setUbicaciones((prev) => prev.map((x) => (x.id === b.id ? nueva : x)))
+                        }}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -98,13 +111,38 @@ export function CajasBarrasPage({ client, clubId }: Props) {
               {cajas.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Todavía no hay cajas.</p>
               ) : (
-                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                <ul aria-label="Cajas" className="flex flex-col divide-y divide-border rounded-md border border-border">
                   {cajas.map((c) => (
-                    <li key={c.id} className="flex flex-wrap justify-between gap-2 p-3 text-sm">
-                      <span>{c.name}</span>
-                      <span className="text-muted-foreground">
-                        Vende desde: {nombreUbicacion(c.inventory_location_id)}
-                      </span>
+                    <li key={c.id} className="flex flex-col gap-2 p-3 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <NombreEditable
+                          nombre={c.name}
+                          entidad="caja"
+                          onGuardar={async (nombre) => {
+                            const nueva = await renombrarCaja(client, c.id, nombre)
+                            setCajas((prev) => prev.map((x) => (x.id === c.id ? nueva : x)))
+                          }}
+                        />
+                        <span className="text-muted-foreground">
+                          Vende desde: {nombreUbicacion(c.inventory_location_id)}
+                        </span>
+                      </div>
+                      <CajaMercadoPago
+                        caja={c}
+                        onGuardar={async (valor) => {
+                          const nueva = await guardarCajaMp(client, c.id, valor)
+                          setCajas((prev) => prev.map((x) => (x.id === c.id ? nueva : x)))
+                        }}
+                        onVerificar={(valor) => verificarCajaMp(client, clubId, valor)}
+                        onActivar={async () => {
+                          // Crea (o encuentra) la caja en Mercado Pago y guarda su
+                          // codigo como si se hubiera escrito a mano.
+                          const codigo = await crearCajaMp(client, clubId, c.id)
+                          const nueva = await guardarCajaMp(client, c.id, codigo)
+                          setCajas((prev) => prev.map((x) => (x.id === c.id ? nueva : x)))
+                          return codigo
+                        }}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -133,6 +171,107 @@ function mensajeDeError(err: unknown, entidad: string): string {
   return mensaje.includes("_club_name")
     ? `Ya hay una ${entidad} con ese nombre en este club.`
     : `No se pudo crear la ${entidad}. Intentá de nuevo.`
+}
+
+// Nombre con boton Editar: se cambia en el lugar (Guardar / Cancelar).
+function NombreEditable({
+  nombre,
+  entidad,
+  onGuardar,
+}: {
+  nombre: string
+  entidad: "caja" | "barra"
+  onGuardar: (nombre: string) => Promise<void>
+}) {
+  const [editando, setEditando] = useState(false)
+  const [texto, setTexto] = useState(nombre)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  if (!editando) {
+    return (
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="truncate">{nombre}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Editar nombre de ${nombre}`}
+          onClick={() => {
+            setTexto(nombre)
+            setError(null)
+            setEditando(true)
+          }}
+          className="size-11 shrink-0 sm:size-8"
+        >
+          <Pencil />
+        </Button>
+      </span>
+    )
+  }
+
+  async function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const limpio = texto.trim()
+    if (!limpio) {
+      setError("Ingresá el nombre.")
+      return
+    }
+    if (limpio === nombre) {
+      setEditando(false)
+      return
+    }
+    setError(null)
+    setGuardando(true)
+    try {
+      await onGuardar(limpio)
+      setEditando(false)
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : ""
+      setError(
+        mensaje.includes("_club_name")
+          ? `Ya hay una ${entidad} con ese nombre en este club.`
+          : "No se pudo guardar el nombre. Intentá de nuevo.",
+      )
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const id = `nombre-${entidad}-${nombre}`
+  return (
+    <form onSubmit={guardar} noValidate className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:flex-1">
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id={id}
+          aria-label={`Nombre de ${nombre}`}
+          value={texto}
+          maxLength={80}
+          autoFocus
+          aria-invalid={Boolean(error)}
+          onChange={(e) => setTexto(e.target.value)}
+          className="h-11 min-w-0 flex-1 sm:h-9"
+        />
+        <Button type="submit" disabled={guardando} aria-label="Guardar nombre" className="min-h-11 sm:min-h-9">
+          {guardando ? "Guardando..." : "Guardar"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={guardando}
+          onClick={() => setEditando(false)}
+          className="min-h-11 sm:min-h-9"
+        >
+          Cancelar
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  )
 }
 
 function NuevaBarraForm({ onCrear }: { onCrear: (nombre: string) => Promise<void> }) {
@@ -235,6 +374,131 @@ function NuevaCajaForm({ barras, onCrear }: NuevaCajaProps) {
       <Button type="submit" disabled={guardando} className="sm:self-end">
         {guardando ? "Guardando..." : "Agregar caja"}
       </Button>
+    </form>
+  )
+}
+
+// Caja (POS) de Mercado Pago de la Caja online (archivo 29): el external_id
+// de la caja en Mercado Pago. Vacio = esta caja no cobra con QR.
+// "Activar cobro con QR" la crea desde el panel (mp-cuenta, crear_caja) en el
+// local cargado en Configuracion; el codigo se puede seguir escribiendo a mano
+// (una caja creada con el asistente viejo).
+function CajaMercadoPago({
+  caja,
+  onGuardar,
+  onVerificar,
+  onActivar,
+}: {
+  caja: Caja
+  onGuardar: (valor: string | null) => Promise<void>
+  onVerificar: (valor: string) => Promise<boolean>
+  onActivar: () => Promise<string>
+}) {
+  const actual = caja.mp_external_pos_id ?? ""
+  const [texto, setTexto] = useState(actual)
+  const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const id = `mp-pos-${caja.id}`
+  const valido = texto === "" || /^[A-Za-z0-9]{1,40}$/.test(texto)
+
+  async function guardar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!valido) {
+      setMensaje({ ok: false, texto: "De 1 a 40 letras o números, sin espacios." })
+      return
+    }
+    setOcupado(true)
+    setMensaje(null)
+    try {
+      await onGuardar(texto === "" ? null : texto)
+      setMensaje({ ok: true, texto: texto === "" ? "Sin caja de Mercado Pago." : "Guardado." })
+    } catch (err) {
+      const codigo = (err as { code?: string }).code
+      setMensaje({
+        ok: false,
+        texto: codigo === "23505" ? "Otra caja del club ya usa ese código." : "No se pudo guardar.",
+      })
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  async function activar() {
+    setOcupado(true)
+    setMensaje(null)
+    try {
+      const codigo = await onActivar()
+      setTexto(codigo)
+      setMensaje({ ok: true, texto: "Listo: esta caja ya cobra con QR de Mercado Pago." })
+    } catch (err) {
+      setMensaje({ ok: false, texto: err instanceof Error ? err.message : "No se pudo crear la caja en Mercado Pago." })
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  async function verificar() {
+    setOcupado(true)
+    setMensaje(null)
+    try {
+      const existe = await onVerificar(texto)
+      setMensaje(
+        existe
+          ? { ok: true, texto: "La caja existe en la cuenta de Mercado Pago." }
+          : { ok: false, texto: "Esa caja no existe en la cuenta de Mercado Pago conectada." },
+      )
+    } catch (err) {
+      setMensaje({ ok: false, texto: err instanceof Error ? err.message : "No se pudo verificar." })
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return (
+    <form onSubmit={guardar} noValidate className="flex flex-col gap-1">
+      {actual === "" && (
+        <Button
+          type="button"
+          disabled={ocupado}
+          onClick={() => void activar()}
+          className="min-h-11 self-start sm:min-h-9"
+        >
+          {ocupado ? "Creando en Mercado Pago…" : "Activar cobro con QR"}
+        </Button>
+      )}
+      <label htmlFor={id} className="text-xs text-muted-foreground">
+        Caja de Mercado Pago (Caja online)
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id={id}
+          value={texto}
+          placeholder="Sin Mercado Pago"
+          aria-invalid={!valido}
+          onChange={(e) => {
+            setTexto(e.target.value.trim())
+            setMensaje(null)
+          }}
+          className="h-11 min-w-0 flex-1 sm:h-9"
+        />
+        <Button type="submit" variant="outline" disabled={ocupado || texto === actual} className="min-h-11 sm:min-h-9">
+          Guardar
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={ocupado || texto === "" || !valido}
+          onClick={() => void verificar()}
+          className="min-h-11 sm:min-h-9"
+        >
+          Verificar
+        </Button>
+      </div>
+      {mensaje && (
+        <p role="status" className={mensaje.ok ? "text-xs text-success" : "text-xs text-destructive"}>
+          {mensaje.texto}
+        </p>
+      )}
     </form>
   )
 }

@@ -129,8 +129,8 @@ BEGIN
     -- 14) Los libros de solo agregar tienen su candado
     SELECT string_agg(t.name, ', ') INTO v_missing
       FROM unnest(ARRAY['sale_items', 'sale_payments', 'sale_status_events', 'sale_item_substitutions',
-                        'sale_item_taxes', 'inventory_movements', 'audit_log',
-                        'cash_register_floats', 'night_stock_snapshots']) AS t(name)
+                        'sale_taxes', 'inventory_movements', 'audit_log',
+                        'cash_register_floats', 'night_stock_snapshots', 'bar_redemptions']) AS t(name)
      WHERE NOT EXISTS (
            SELECT 1 FROM pg_trigger tg
             WHERE tg.tgrelid = ('public.' || t.name)::regclass
@@ -185,8 +185,8 @@ BEGIN
      WHERE pt.pubname = 'powersync'
        AND pt.tablename IN ('platform_admins', 'audit_log', 'inventory_movements', 'stock_alerts');
     ASSERT v_missing IS NULL, 'Tablas internas publicadas a PowerSync: ' || v_missing;
-    ASSERT (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'powersync') = 24,
-           'La publicacion powersync debe tener 24 tablas (actualizar 09, 12, 13, 15, 16, 17, 18 y esta prueba juntos)';
+    ASSERT (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'powersync') = 28,
+           'La publicacion powersync debe tener 28 tablas (actualizar 09, 12, 13, 15, 16, 17, 18, 23, 24, 25, 28 y esta prueba juntos)';
 
     -- 19 bis) Realtime: el panel ve en vivo ventas, pagos, noches y cambio
     SELECT string_agg(t.name, ', ') INTO v_missing

@@ -46,6 +46,10 @@ const RECARGAS = [
   recarga("m3", "l2", "p1", 6), // devolucion al deposito: no es de la barra
 ]
 
+// v_night_stock_summary de la Barra principal (numeric/bigint llega como numero o texto).
+// Fernet no tiene fila: se muestra 0.
+const VENDIDO = [{ product_id: "p1", sold_quantity: 40 }]
+
 function cliente(noches: Noche[] = [NOCHE, NOCHE_VIEJA], extra: Record<string, { data: unknown; error: unknown }[]> = {}) {
   return crearClienteFalso(SESION_DE_PRUEBA, {
     club_nights: [{ data: noches, error: null }],
@@ -55,6 +59,7 @@ function cliente(noches: Noche[] = [NOCHE, NOCHE_VIEJA], extra: Record<string, {
     users: [{ data: PERSONAL, error: null }],
     night_stock_snapshots: [{ data: FOTOS, error: null }],
     inventory_movements: [{ data: RECARGAS, error: null }],
+    v_night_stock_summary: [{ data: VENDIDO, error: null }],
     ...extra,
   })
 }
@@ -73,7 +78,7 @@ describe("inicio y cierre: armado de filas", () => {
 
   it("solo cuenta la barra elegida", () => {
     const vip = armarFilasInicioCierre("l3", FOTOS, RECARGAS, [], false)
-    expect(vip).toEqual([{ productId: "p1", inicio: 99, recarga: 0, cierre: 0, recargas: [] }])
+    expect(vip).toEqual([{ productId: "p1", inicio: 99, recarga: 0, vendido: 0, cierre: 0, recargas: [] }])
   })
 
   it("noche en curso: el cierre es el saldo actual, no una foto", () => {
@@ -89,6 +94,14 @@ describe("inicio y cierre: armado de filas", () => {
   it("un producto sin stock al iniciar pero recargado aparece con inicio 0", () => {
     const filas = armarFilasInicioCierre("l1", [], [recarga("m9", "l1", "p2", 8)], [], false)
     expect(filas).toMatchObject([{ productId: "p2", inicio: 0, recarga: 8 }])
+  })
+
+  it("vendido: sale de la vista por producto; sin fila es 0; uno vendido sin foto ni recarga igual aparece", () => {
+    const filas = armarFilasInicioCierre("l1", FOTOS, RECARGAS, [], false, new Map([["p1", 40], ["p9", 3], ["p8", 0]]))
+    expect(filas.find((f) => f.productId === "p1")!.vendido).toBe(40)
+    expect(filas.find((f) => f.productId === "p2")!.vendido).toBe(0)
+    expect(filas.find((f) => f.productId === "p9")).toMatchObject({ inicio: 0, recarga: 0, vendido: 3, cierre: 0 })
+    expect(filas.some((f) => f.productId === "p8")).toBe(false) // 0 sin otra fila no agrega nada
   })
 
   it("jornada: la noche que empieza despues de medianoche pertenece al dia anterior (regla 27)", () => {
@@ -119,9 +132,10 @@ describe("Inicio y cierre (pantalla)", () => {
     expect(await screen.findByRole("button", { name: "Ver detalle de Corona" })).toBeInTheDocument()
     expect(screen.getByLabelText("Fecha (jornada)")).toHaveValue("2026-11-13")
     expect(screen.getByRole("button", { name: "Barra principal" })).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Producto", "Inicio", "Recarga", "Cierre"])
-    expect(celdas("Corona")).toEqual(["CoronaCervezas", "10", "+36", "4"])
-    expect(celdas("Fernet")).toEqual(["FernetTragos", "5", "—", "5"])
+    expect(screen.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Producto", "Inicio", "Recarga", "Vendido", "Cierre"])
+    expect(await screen.findByRole("cell", { name: "40" })).toBeInTheDocument()
+    expect(celdas("Corona")).toEqual(["CoronaCervezas", "10", "+36", "40", "4"])
+    expect(celdas("Fernet")).toEqual(["FernetTragos", "5", "—", "0", "5"])
     expect(screen.getByText("Noche cerrada")).toBeInTheDocument()
   })
 
@@ -177,7 +191,7 @@ describe("Inicio y cierre (pantalla)", () => {
     render(<InicioCierrePage client={cliente().client} club={CLUB} nocheAbierta={null} />)
     await screen.findByRole("button", { name: "Ver detalle de Corona" })
     await userEvent.click(screen.getByRole("button", { name: "Barra VIP" }))
-    expect(celdas("Corona")).toEqual(["CoronaCervezas", "99", "—", "0"])
+    expect(celdas("Corona")).toEqual(["CoronaCervezas", "99", "—", "0", "0"])
     expect(screen.queryByRole("button", { name: "Ver detalle de Fernet" })).not.toBeInTheDocument()
   })
 
@@ -205,7 +219,8 @@ describe("Inicio y cierre (pantalla)", () => {
 
     expect(await screen.findByText("Noche en curso")).toBeInTheDocument()
     expect(await screen.findByRole("columnheader", { name: "Cierre (ahora)" })).toBeInTheDocument()
-    expect(celdas("Corona")).toEqual(["CoronaCervezas", "10", "+24", "31"])
+    expect(await screen.findByRole("cell", { name: "40" })).toBeInTheDocument()
+    expect(celdas("Corona")).toEqual(["CoronaCervezas", "10", "+24", "40", "31"])
     expect(falso.consultas.some((c) => c.tabla === "inventory_movements" && c.metodo === "lte")).toBe(false)
   })
 
@@ -218,5 +233,80 @@ describe("Inicio y cierre (pantalla)", () => {
     const falso = cliente(undefined, { night_stock_snapshots: [{ data: null, error: { message: "permiso" } }] })
     render(<InicioCierrePage client={falso.client} club={CLUB} nocheAbierta={null} />)
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar el inicio y cierre de la noche.")
+  })
+})
+
+describe("Inicio y cierre: columna Vendido", () => {
+  it("lee v_night_stock_summary filtrada por club, noche y barra; al cambiar de barra vuelve a leer", async () => {
+    const falso = cliente(undefined, {
+      v_night_stock_summary: [
+        { data: VENDIDO, error: null },
+        { data: [{ product_id: "p1", sold_quantity: "7" }], error: null },
+      ],
+    })
+    render(<InicioCierrePage client={falso.client} club={CLUB} nocheAbierta={null} />)
+    await screen.findByRole("cell", { name: "40" })
+    const filtros = falso.consultas.filter((c) => c.tabla === "v_night_stock_summary").map((c) => [c.metodo, ...c.args])
+    expect(filtros).toEqual(
+      expect.arrayContaining([
+        ["select", "product_id, sold_quantity"],
+        ["eq", "club_id", "club-1"],
+        ["eq", "night_id", "n2"],
+        ["eq", "location_id", "l1"],
+      ]),
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: "Barra VIP" }))
+    expect(await screen.findByRole("cell", { name: "7" })).toBeInTheDocument()
+    expect(celdas("Corona")).toEqual(["CoronaCervezas", "99", "—", "7", "0"])
+    expect(falso.consultas).toContainEqual({ tabla: "v_night_stock_summary", metodo: "eq", args: ["location_id", "l3"] })
+    expect(falso.escrituras).toEqual([])
+  })
+
+  it("explica que Inicio + Recarga − Vendido puede no coincidir con el Cierre (sustituciones, ajustes)", async () => {
+    render(<InicioCierrePage client={cliente().client} club={CLUB} nocheAbierta={null} />)
+    const tabla = await screen.findByRole("table")
+    expect(tabla).toHaveAccessibleDescription(
+      expect.stringContaining("Inicio + Recarga − Vendido puede no coincidir con el Cierre si hubo sustituciones"),
+    )
+    // responsive: la tabla se desplaza dentro de su caja, nunca la pagina
+    expect(tabla.parentElement?.className).toContain("overflow-x-auto")
+  })
+
+  it("respeta el filtro por categoría", async () => {
+    render(<InicioCierrePage client={cliente().client} club={CLUB} nocheAbierta={null} />)
+    await screen.findByRole("cell", { name: "40" })
+    await userEvent.click(within(screen.getByRole("group", { name: "Filtrar por categoría" })).getByRole("button", { name: /Tragos/ }))
+    expect(screen.queryByRole("cell", { name: "40" })).not.toBeInTheDocument()
+    expect(celdas("Fernet")).toEqual(["FernetTragos", "5", "—", "0", "5"])
+  })
+
+  it("el detalle del producto muestra lo vendido", async () => {
+    render(<InicioCierrePage client={cliente().client} club={CLUB} nocheAbierta={null} />)
+    await screen.findByRole("cell", { name: "40" })
+    await userEvent.click(screen.getByRole("button", { name: "Ver detalle de Corona" }))
+    const dialogo = await screen.findByRole("dialog")
+    expect(within(dialogo).getByText("Vendido").nextElementSibling).toHaveTextContent("40")
+  })
+
+  it("Actualizar vuelve a leer lo vendido (sin caché)", async () => {
+    const falso = cliente(undefined, {
+      night_stock_snapshots: [{ data: FOTOS, error: null }, { data: FOTOS, error: null }],
+      inventory_movements: [{ data: RECARGAS, error: null }, { data: RECARGAS, error: null }],
+      v_night_stock_summary: [{ data: VENDIDO, error: null }, { data: [{ product_id: "p1", sold_quantity: 45 }], error: null }],
+    })
+    render(<InicioCierrePage client={falso.client} club={CLUB} nocheAbierta={null} />)
+    await screen.findByRole("cell", { name: "40" })
+    await userEvent.click(screen.getByRole("button", { name: "Actualizar" }))
+    expect(await screen.findByRole("cell", { name: "45" })).toBeInTheDocument()
+  })
+
+  it("si falla lo vendido (permiso o red), avisa y muestra — sin perder inicio, recarga y cierre", async () => {
+    const falso = cliente(undefined, {
+      v_night_stock_summary: [{ data: null, error: { code: "42501", message: "permission denied for view v_night_stock_summary" } }],
+    })
+    render(<InicioCierrePage client={falso.client} club={CLUB} nocheAbierta={null} />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar lo vendido.")
+    expect(celdas("Corona")).toEqual(["CoronaCervezas", "10", "+36", "—", "4"])
   })
 })

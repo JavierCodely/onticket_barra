@@ -14,7 +14,7 @@ Trabajas como revisor defensivo. Describis cada vulnerabilidad por su clase, con
 2. **Base de datos** (`supabase/sql/`): cada tabla con RLS activo; politicas que no filtren por `club_id`; permisos por columna del panel; `SECURITY DEFINER` sin `SET search_path = ''`; funciones con `EXECUTE` abierto a `PUBLIC` o `anon`; claves foraneas compuestas faltantes; `anon` con acceso a algo; tablas de solo agregar con `UPDATE` o `DELETE` permitido.
 3. **Edge Functions** (`supabase/functions/`): `club_id` y `user_id` que salgan del cuerpo del pedido y no del JWT; falta de validacion de entrada; respuestas que filtren detalles internos; errores de Postgres mal clasificados (regla 15); bloqueo por intentos fallidos del PIN ausente o bypassable; hash de PIN debil; CORS demasiado abierto; verificacion de firma del JWT que no fija el algoritmo.
 4. **Panel web** (`admin/`): uso de `dangerouslySetInnerHTML` o `innerHTML` con datos de usuario; la clave secreta o `service_role` en el bundle; lectura de `pin_hash` o campos bloqueados; ocultar botones sin proteccion en la base; falta de `Content-Security-Policy` razonable; dependencias con vulnerabilidades (`npm audit`).
-5. **App del posnet** (`app-pos/`): PIN o token en logs o en `SharedPreferences` sin cifrar; `android:allowBackup` o `usesCleartextTraffic` activos; componentes exportados sin permiso; claves en el codigo; validacion del QR ausente o sin verificar la firma HMAC; `Double` para dinero (regla 6).
+5. **App del posnet** (`app-pos/`): PIN o token en logs o en `SharedPreferences` sin cifrar; `android:allowBackup` o `usesCleartextTraffic` activos; componentes exportados sin permiso; claves en el codigo; validacion del QR ausente o sin verificar la firma Ed25519; llave privada del QR sin proteger; `Double` para dinero (regla 6).
 6. **Sincronizacion** (`powersync/`): Sync Streams que no filtren por `club_id = auth.parameter('club_id')`; columnas sensibles (`failed_attempts`, `locked_until`) enviadas al posnet; tablas publicadas de mas (regla de `09_powersync.sql`).
 7. **Dependencias y configuracion**: `npm audit` en `admin/`, revision de versiones de librerias de Kotlin y Deno, y que ninguna version tenga menos de dos semanas de publicada.
 
@@ -29,7 +29,7 @@ Trabajas como revisor defensivo. Describis cada vulnerabilidad por su clase, con
 | Nivel | Criterio |
 |---|---|
 | Critico | Fuga de secretos, aislamiento entre clubs roto, escritura sin autenticar, acceso al PIN o a datos de otro club |
-| Alto | Permiso excesivo que permite leer o modificar datos ajenos con una sesion valida; bypass de bloqueo de PIN; firma del QR sin verificar |
+| Alto | Permiso excesivo que permite leer o modificar datos ajenos con una sesion valida; bypass de bloqueo de PIN; firma del QR sin verificar; llave privada del QR expuesta (tabla, log, `localStorage`, bundle de la PWA) |
 | Medio | Falta de validacion de entrada, errores que filtran detalles internos, dependencias con vulnerabilidades moderadas, CSP ausente |
 | Bajo | Malas practicas sin impacto directo, comentarios que revelan informacion |
 

@@ -13,6 +13,9 @@
 #   3) comprueba que 99_reset + recarga del esquema funcionan;
 #   4) borra la base temporal.
 # Termina con codigo distinto de 0 si algo falla.
+#
+# RUN_FAIL_FAST=1 corta en el primer fallo (lo usa mutaciones.sh: a una
+# mutacion le alcanza con un fallo para quedar detectada).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,6 +24,16 @@ PSQL=(psql -X -q -v ON_ERROR_STOP=1)
 ERR="$(mktemp)"
 FAILED=0
 DB=""
+FAIL_FAST="${RUN_FAIL_FAST:-0}"
+
+# Suma un fallo; con RUN_FAIL_FAST=1 termina ya (el trap borra la base).
+failed() {
+    FAILED=$((FAILED + 1))
+    if [ "$FAIL_FAST" = "1" ]; then
+        echo "== $FAILED fallo(s) =="
+        exit 1
+    fi
+}
 
 cleanup() {
     [ -n "$DB" ] && "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" >/dev/null 2>&1 || true
@@ -31,7 +44,7 @@ trap cleanup EXIT
 load_schema() {
     local f
     for f in ../sql/[0-9][0-9]_*.sql; do
-        case "$(basename "$f")" in 90_*|99_*) continue ;; esac
+        case "$(basename "$f")" in 9[0-9]_*) continue ;; esac
         if ! "${PSQL[@]}" -d "$DB" -f "$f" >/dev/null 2>"$ERR"; then
             echo "   FALLO al cargar $(basename "$f")"; sed 's/^/      /' "$ERR" | head -8
             return 1
@@ -46,7 +59,7 @@ run_mode() {
     "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" -c "CREATE DATABASE \"$DB\"" >/dev/null
     "${PSQL[@]}" -d "$DB" -v open_defaults="$open_defaults" -f 00_stub_supabase.sql >/dev/null
 
-    load_schema || { FAILED=$((FAILED + 1)); return; }
+    load_schema || { failed; return; }
     echo "   OK    esquema cargado"
 
     for t in *.test.sql; do
@@ -54,7 +67,7 @@ run_mode() {
             echo "   OK    $t"
         else
             echo "   FALLO $t"; sed 's/^/      /' "$ERR" | head -8
-            FAILED=$((FAILED + 1))
+            failed
         fi
     done
 
@@ -62,7 +75,7 @@ run_mode() {
         echo "   OK    reset + recarga del esquema"
     else
         echo "   FALLO reset + recarga del esquema"; sed 's/^/      /' "$ERR" | head -8
-        FAILED=$((FAILED + 1))
+        failed
     fi
 
     "${PSQL[@]}" -d postgres -c "DROP DATABASE IF EXISTS \"$DB\"" >/dev/null

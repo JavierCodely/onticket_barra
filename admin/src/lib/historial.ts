@@ -3,6 +3,7 @@
 // GitHub). Todo es puro: se prueba sin red.
 import { formatearMonto, formatearPorcentaje, type Monto } from "./formato"
 import { nombrePaleta } from "./paletas"
+import { ETIQUETA_ROL_HISTORIAL } from "./roles"
 import { describirDias } from "./promociones"
 
 export type Actividad = {
@@ -70,7 +71,7 @@ const VERBO: Record<string, string> = {
   deactivated: "Inhabilitó",
 }
 
-const ROL: Record<string, string> = { cashier: "Cajero/a", bartender: "Barra", club_admin: "Encargado/a" }
+const ROL: Record<string, string> = ETIQUETA_ROL_HISTORIAL
 const TIPO_IMPUESTO: Record<string, string> = { percentage: "Porcentaje", fixed_amount: "Monto fijo por unidad" }
 const TIPO_UBICACION: Record<string, string> = { bar: "Barra", storage: "Depósito" }
 
@@ -224,15 +225,13 @@ export function describirActividad(a: Actividad, n: NombresHistorial): Descripci
       }
     case "user.updated":
       return { titulo: `Editó a ${nombre}`, detalles: describirCambios(d, n) }
-    case "club_settings.updated": {
-      const p = d.palette as { from?: unknown; to?: unknown } | undefined
-      return {
-        titulo: "Cambió la paleta de colores",
-        detalles: p ? [`Paleta: ${nombrePaleta(p.from)} → ${nombrePaleta(p.to)}`] : [],
-      }
-    }
+    case "club_settings.updated":
+      return describirConfiguracion(d)
     case "user.pin_reset":
-      return { titulo: `Cambió el PIN de ${nombre}`, detalles: [] }
+      return {
+        titulo: `Cambió el PIN de ${nombre}`,
+        detalles: d.unlocked === true ? ["Levantó el bloqueo por intentos fallidos"] : [],
+      }
   }
 
   if (grupo === "stock") {
@@ -273,6 +272,26 @@ export function describirActividad(a: Actividad, n: NombresHistorial): Descripci
     }
   }
   return { titulo: `${a.action} ${nombre}`, detalles: [] }
+}
+
+// Configuracion del club: la auditoria trae solo lo que cambio (archivo
+// 24): la paleta y/o el tope por noche de Caja RRPP, con antes y despues.
+type DeA = { from?: unknown; to?: unknown }
+const textoTope = (v: unknown) => (v === null || v === undefined || v === "" ? "sin tope" : dinero(v))
+
+function describirConfiguracion(d: Record<string, unknown>): Descripcion {
+  const paleta = d.palette as DeA | undefined
+  const tope = d.rrpp_night_limit as DeA | undefined
+  const detalles: string[] = []
+  if (paleta) detalles.push(`Paleta: ${nombrePaleta(paleta.from)} → ${nombrePaleta(paleta.to)}`)
+  if (tope) detalles.push(`Tope por noche de Caja RRPP: ${textoTope(tope.from)} → ${textoTope(tope.to)}`)
+  const titulo =
+    paleta && tope
+      ? "Cambió la configuración del club"
+      : tope
+        ? "Cambió el tope por noche de Caja RRPP"
+        : "Cambió la paleta de colores"
+  return { titulo, detalles }
 }
 
 // ---- Cuando ----------------------------------------------------------

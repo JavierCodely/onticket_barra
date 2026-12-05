@@ -11,15 +11,46 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { LoginBarraForm } from "@/features/barra/LoginBarraForm"
+import type { PedidoLoginBarra } from "@/features/barra/sesion"
 
 export const MENSAJE_CREDENCIALES = "Email o contraseña incorrectos."
 export const MENSAJE_ERROR_GENERICO = "No se pudo iniciar sesión. Intentá de nuevo."
 
 type Props = {
   client: SupabaseClient
+  // Modo Barra (CLAUDE.md, seccion 3 bis): club + usuario + PIN contra
+  // pos-login. Devuelve el mensaje de error o null si entro.
+  onEntrarBarra?: (pedido: PedidoLoginBarra) => Promise<string | null>
+  modoInicial?: Modo
 }
 
-export function LoginForm({ client }: Props) {
+export type Modo = "admin" | "caja" | "barra"
+
+// Direccion de cada modo: recargar vuelve al mismo modo, y con sesion la App
+// abre la Caja online en #/caja-online (no es seguridad: la Edge Function
+// caja-online solo atiende a una Caja online activa).
+export const RUTA_MODO: Record<Modo, string> = { admin: "", caja: "#/caja-online", barra: "#/barra" }
+
+export function modoDeRuta(hash: string): Modo {
+  if (hash.startsWith("#/caja-online")) return "caja"
+  if (hash === "#/barra") return "barra"
+  return "admin"
+}
+
+const ETIQUETA_MODO: Record<Modo, string> = { admin: "Administración", caja: "Caja online", barra: "Barra" }
+
+// Mismo login, tres modos: Administracion (email + contrasena, Supabase
+// Auth, panel), Caja online (email + contrasena, cobra con QR de Mercado
+// Pago; nunca ve el panel) y Barra (club + usuario + PIN, pos-login,
+// escaner). Un bartender nunca obtiene sesion del panel.
+export function LoginForm({ client, onEntrarBarra, modoInicial = "admin" }: Props) {
+  const [modo, setModoEstado] = useState<Modo>(onEntrarBarra ? modoInicial : "admin")
+
+  function setModo(m: Modo) {
+    setModoEstado(m)
+    if (typeof window !== "undefined" && window.location.hash !== RUTA_MODO[m]) window.location.hash = RUTA_MODO[m]
+  }
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [cargando, setCargando] = useState(false)
@@ -53,9 +84,32 @@ export function LoginForm({ client }: Props) {
     <Card className="w-full max-w-sm">
       <CardHeader>
         <CardTitle>Onticket</CardTitle>
-        <CardDescription>Panel de administración</CardDescription>
+        <CardDescription>
+          {modo === "barra" ? "Barra" : modo === "caja" ? "Caja online (cobro con Mercado Pago)" : "Panel de administración"}
+        </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
+        {onEntrarBarra && (
+          <div role="group" aria-label="Modo de ingreso" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+            {(["admin", "caja", "barra"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={modo === m}
+                onClick={() => setModo(m)}
+                className={
+                  "min-h-11 rounded-md px-1 text-xs font-medium transition-colors sm:px-3 sm:text-sm " +
+                  (modo === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")
+                }
+              >
+                {ETIQUETA_MODO[m]}
+              </button>
+            ))}
+          </div>
+        )}
+        {modo === "barra" && onEntrarBarra ? (
+          <LoginBarraForm onEntrar={onEntrarBarra} />
+        ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
@@ -90,6 +144,7 @@ export function LoginForm({ client }: Props) {
             {cargando ? "Ingresando..." : "Ingresar"}
           </Button>
         </form>
+        )}
       </CardContent>
     </Card>
   )

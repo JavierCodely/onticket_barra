@@ -233,8 +233,8 @@ INSERT INTO public.sale_items (id, club_id, sale_id, product_id, product_name, q
 INSERT INTO public.sale_payments (id, club_id, sale_id, method, amount) VALUES
  (gen_random_uuid(),'c0000000-0000-0000-0000-00000000000a','62000000-0000-0000-0000-000000000001','pix',12000);
 -- El impuesto se calcula sobre lo cobrado: 12000 x 3 % = 360 (no sobre los 18000 de lista)
-INSERT INTO public.sale_item_taxes (id, club_id, sale_id, sale_item_id, tax_id, tax_name, kind, percentage, fixed_amount, applies_to_methods, taxable_ratio, amount) VALUES
- (gen_random_uuid(),'c0000000-0000-0000-0000-00000000000a','62000000-0000-0000-0000-000000000001','72000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-0000000000a1','Comision PIX','percentage',3,NULL,'pix',1,360);
+INSERT INTO public.sale_taxes (id, club_id, sale_id, tax_id, tax_name, kind, percentage, fixed_amount, applies_to_methods, taxable_ratio, amount) VALUES
+ (gen_random_uuid(),'c0000000-0000-0000-0000-00000000000a','62000000-0000-0000-0000-000000000001','90000000-0000-0000-0000-0000000000a1','Comision PIX','percentage',3,NULL,'pix',1,360);
 -- Reintento del mismo envio: no duplica
 INSERT INTO public.sale_items (id, club_id, sale_id, product_id, product_name, quantity, unit_price, unit_cost, line_total, promotion_id, promotion_name, discount_amount) VALUES
  ('72000000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-00000000000a','62000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000002','Heineken',3,6000,2000,12000,

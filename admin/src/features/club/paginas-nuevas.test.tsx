@@ -41,6 +41,20 @@ describe("PersonalPage", () => {
     expect(falso.rpcs).toEqual([{ nombre: "club_staff_status", args: { p_club_id: CLUB } }])
   })
 
+  it("al pie explica que hace cada rol, como entra y que necesita", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, { users: [{ data: [JUAN], error: null }] })
+    render(<PersonalPage client={falso.client} clubId={CLUB} />)
+    const caja = await screen.findByTestId("explicacion-roles")
+    expect(within(caja).getByText("Qué hace cada rol")).toBeInTheDocument()
+    for (const rol of ["Encargado (panel web)", "Cajero", "Caja RRPP", "Barra", "Caja online (Mercado Pago)", "Caja online RRPP (Mercado Pago)"]) {
+      expect(within(caja).getByText(rol)).toBeInTheDocument()
+    }
+    expect(within(caja).getByText(/Escanea el QR del ticket/)).toBeInTheDocument()
+    expect(within(caja).getByText("Una barra asignada.")).toBeInTheDocument()
+    // Solo lee: no escribe nada.
+    expect(falso.escrituras).toEqual([])
+  })
+
   it("crea un cajero por la Edge Function, con el club y sin tocar la tabla users", async () => {
     const creado = { id: "u9", full_name: "Lucía", role: "cashier", active: true, username: "lucia", email: null }
     const falso = crearClienteFalso(SESION_DE_PRUEBA, { "fn:admin-create-user": [{ data: creado, error: null }] })
@@ -49,7 +63,7 @@ describe("PersonalPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
     await userEvent.type(screen.getByLabelText("Nombre"), "Lucía")
     await userEvent.type(screen.getByLabelText("Usuario"), "Lucia")
-    await userEvent.type(screen.getByLabelText("PIN (6 a 8 dígitos)"), "482913")
+    await userEvent.type(screen.getByLabelText("PIN (6 a 12 letras o números)"), "482913")
     await userEvent.click(screen.getByRole("button", { name: "Crear" }))
 
     expect(await screen.findByText("Lucía")).toBeInTheDocument()
@@ -62,13 +76,14 @@ describe("PersonalPage", () => {
     expect(falso.escrituras.filter((e) => e.tabla === "users")).toEqual([])
   })
 
-  it("el campo PIN solo acepta digitos y no se muestra", async () => {
+  it("el campo PIN acepta letras y números (sin símbolos ni espacios) y no se muestra", async () => {
     const { client } = crearClienteFalso(SESION_DE_PRUEBA)
     render(<PersonalPage client={client} clubId={CLUB} />)
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
-    const pin = screen.getByLabelText("PIN (6 a 8 dígitos)")
-    await userEvent.type(pin, "48a29b13")
-    expect(pin).toHaveValue("482913")
+    const pin = screen.getByLabelText("PIN (6 a 12 letras o números)")
+    await userEvent.type(pin, "Ba-rr a7!")
+    expect(pin).toHaveValue("Barra7")
+    expect(pin).toHaveAttribute("maxLength", "12")
     expect(pin).toHaveAttribute("type", "password")
   })
 
@@ -78,7 +93,7 @@ describe("PersonalPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
     await userEvent.type(screen.getByLabelText("Nombre"), "Lucía")
     await userEvent.type(screen.getByLabelText("Usuario"), "lucia")
-    await userEvent.type(screen.getByLabelText("PIN (6 a 8 dígitos)"), "123456")
+    await userEvent.type(screen.getByLabelText("PIN (6 a 12 letras o números)"), "123456")
     await userEvent.click(screen.getByRole("button", { name: "Crear" }))
 
     expect(screen.getByText(/demasiado fácil de adivinar/)).toBeInTheDocument()
@@ -92,7 +107,7 @@ describe("PersonalPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
     await userEvent.selectOptions(screen.getByLabelText("Rol"), "club_admin")
 
-    expect(screen.queryByLabelText("PIN (6 a 8 dígitos)")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("PIN (6 a 12 letras o números)")).not.toBeInTheDocument()
     await userEvent.type(screen.getByLabelText("Nombre"), "Encargada")
     await userEvent.type(screen.getByLabelText("Email"), "e@c.com")
     await userEvent.type(screen.getByLabelText("Contraseña inicial"), "clave-larga-1")
@@ -112,11 +127,11 @@ describe("PersonalPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
     await userEvent.type(screen.getByLabelText("Nombre"), "Juan")
     await userEvent.type(screen.getByLabelText("Usuario"), "juan")
-    await userEvent.type(screen.getByLabelText("PIN (6 a 8 dígitos)"), "482913")
+    await userEvent.type(screen.getByLabelText("PIN (6 a 12 letras o números)"), "482913")
     await userEvent.click(screen.getByRole("button", { name: "Crear" }))
 
     expect(await screen.findByText("Ya existe ese usuario en el club.")).toBeInTheDocument()
-    expect(screen.getByLabelText("PIN (6 a 8 dígitos)")).toHaveValue("")
+    expect(screen.getByLabelText("PIN (6 a 12 letras o números)")).toHaveValue("")
   })
 })
 
@@ -278,7 +293,7 @@ describe("ImpuestosPage", () => {
     expect(within(tarjeta).getByRole("switch", { name: "Activo: Comisión tarjeta" })).toBeChecked()
 
     const fijo = screen.getByText("Ingresos brutos").closest("li") as HTMLElement
-    expect(within(fijo).getByText("$50,00 por unidad")).toBeInTheDocument()
+    expect(within(fijo).getByText("$50,00 por venta")).toBeInTheDocument()
     expect(within(fijo).getByText("Transferencia")).toBeInTheDocument()
     expect(within(fijo).getByRole("switch", { name: "Activo: Ingresos brutos" })).not.toBeChecked()
 
@@ -325,7 +340,7 @@ describe("ImpuestosPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Nuevo impuesto" }))
     await userEvent.type(screen.getByLabelText("Nombre"), "Tasa municipal")
     await userEvent.selectOptions(screen.getByLabelText("Tipo"), "fixed")
-    await userEvent.type(screen.getByLabelText("Monto por unidad ($)"), "20")
+    await userEvent.type(screen.getByLabelText("Monto por venta ($)"), "20")
     // un impuesto nuevo solo ofrece los metodos activos
     expect(screen.queryByLabelText(/Tarjeta/)).not.toBeInTheDocument()
     expect(screen.getByText(/Pago mixto/)).toBeInTheDocument()
