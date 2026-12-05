@@ -41,6 +41,20 @@ describe("PersonalPage", () => {
     expect(falso.rpcs).toEqual([{ nombre: "club_staff_status", args: { p_club_id: CLUB } }])
   })
 
+  it("al pie explica que hace cada rol, como entra y que necesita", async () => {
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, { users: [{ data: [JUAN], error: null }] })
+    render(<PersonalPage client={falso.client} clubId={CLUB} />)
+    const caja = await screen.findByTestId("explicacion-roles")
+    expect(within(caja).getByText("Qué hace cada rol")).toBeInTheDocument()
+    for (const rol of ["Encargado (panel web)", "Cajero", "Caja RRPP", "Barra", "Caja online (Mercado Pago)", "Caja online RRPP (Mercado Pago)"]) {
+      expect(within(caja).getByText(rol)).toBeInTheDocument()
+    }
+    expect(within(caja).getByText(/Escanea el QR del ticket/)).toBeInTheDocument()
+    expect(within(caja).getByText("Una barra asignada.")).toBeInTheDocument()
+    // Solo lee: no escribe nada.
+    expect(falso.escrituras).toEqual([])
+  })
+
   it("crea un cajero por la Edge Function, con el club y sin tocar la tabla users", async () => {
     const creado = { id: "u9", full_name: "Lucía", role: "cashier", active: true, username: "lucia", email: null }
     const falso = crearClienteFalso(SESION_DE_PRUEBA, { "fn:admin-create-user": [{ data: creado, error: null }] })

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { ImageIcon, ImagePlus, Pencil, Plus, Power, PowerOff, Trash2 } from "lucide-react"
+import { ImageIcon, ImagePlus, PackagePlus, Pencil, Plus, Power, PowerOff, Search, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -36,6 +36,8 @@ import {
 } from "@/lib/datos"
 import { controlarCosto, notaDeCompra, unidadesDeCompra, validarPorCaja, type ModoCompra } from "@/lib/compra"
 import { formatearMonto, valorEditable } from "@/lib/formato"
+import { useTelefono } from "@/hooks/use-telefono"
+import { estadoStock, filtrarYOrdenar, margenDe, OPCIONES_ORDEN, type OrdenProductos } from "@/lib/productos-lista"
 import type { PrecioBarra } from "@/lib/precios-barra"
 import {
   TIPOS_FOTO,
@@ -75,6 +77,9 @@ export function ProductosPage({ client, clubId }: Props) {
   const [editando, setEditando] = useState<Producto | null>(null)
   const [cargaDeposito, setCargaDeposito] = useState<Producto | null>(null)
   const [nuevaCategoria, setNuevaCategoria] = useState(false)
+  const [busqueda, setBusqueda] = useState("")
+  const [orden, setOrden] = useState<OrdenProductos>("nombre")
+  const [ocultarInhabilitados, setOcultarInhabilitados] = useState(false)
 
   const cargar = useCallback(async () => {
     // En paralelo con el resto; si falla, la lista se ve igual.
@@ -144,13 +149,14 @@ export function ProductosPage({ client, clubId }: Props) {
     }
   }
 
-  const visibles = productos.filter((p) =>
+  const deCategoria = productos.filter((p) =>
     filtroCategoria === TODAS
       ? true
       : filtroCategoria === SIN_CATEGORIA
         ? p.category_id === null
         : p.category_id === filtroCategoria,
   )
+  const visibles = filtrarYOrdenar(deCategoria, { busqueda, orden, ocultarInhabilitados, enDeposito })
 
   async function recargarSaldos() {
     try {
@@ -329,16 +335,27 @@ export function ProductosPage({ client, clubId }: Props) {
       ) : (
         <>
           {productos.length > 0 && (
-            <FiltroCategorias
-              productos={productos}
-              categorias={categorias}
-              valor={filtroCategoria}
-              onCambio={setFiltroCategoria}
-            />
+            <>
+              <BarraLista
+                busqueda={busqueda}
+                onBusqueda={setBusqueda}
+                orden={orden}
+                onOrden={setOrden}
+                ocultar={ocultarInhabilitados}
+                onOcultar={setOcultarInhabilitados}
+              />
+              <FiltroCategorias
+                productos={productos}
+                categorias={categorias}
+                valor={filtroCategoria}
+                onCambio={setFiltroCategoria}
+              />
+            </>
           )}
           <TablaProductos
             productos={visibles}
             hayProductos={productos.length > 0}
+            hayBusqueda={busqueda.trim() !== "" || ocultarInhabilitados}
             categorias={categorias}
             enDeposito={enDeposito}
             preciosDe={preciosDe}
@@ -397,19 +414,10 @@ function SinDeposito({
   )
 }
 
-function TablaProductos({
-  productos,
-  hayProductos,
-  categorias,
-  enDeposito,
-  preciosDe,
-  puedeCargar,
-  onEditar,
-  onCargar,
-  onAlternarActivo,
-}: {
+type PropsLista = {
   productos: Producto[]
   hayProductos: boolean
+  hayBusqueda: boolean
   categorias: Categoria[]
   enDeposito: (productoId: string) => number
   preciosDe: (productoId: string) => (PrecioBarra & { barra: string })[]
@@ -417,9 +425,167 @@ function TablaProductos({
   onEditar: (p: Producto) => void
   onCargar: (p: Producto) => void
   onAlternarActivo: (p: Producto) => void
+}
+
+// Buscar, ordenar y ocultar inhabilitados, arriba de la lista.
+function BarraLista({
+  busqueda,
+  onBusqueda,
+  orden,
+  onOrden,
+  ocultar,
+  onOcultar,
+}: {
+  busqueda: string
+  onBusqueda: (v: string) => void
+  orden: OrdenProductos
+  onOrden: (v: OrdenProductos) => void
+  ocultar: boolean
+  onOcultar: (v: boolean) => void
 }) {
-  const nombreCategoria = (id: string | null) => categorias.find((c) => c.id === id)?.name ?? "—"
-  const accion = "size-11 md:size-8"
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="relative min-w-0 flex-1">
+        <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          aria-label="Buscar producto"
+          placeholder="Buscar por nombre o SKU"
+          value={busqueda}
+          onChange={(e) => onBusqueda(e.target.value)}
+          className="h-11 pl-9 sm:h-9"
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <label htmlFor="orden-productos" className="sr-only">
+          Ordenar
+        </label>
+        <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
+          <Selector
+            id="orden-productos"
+            value={orden}
+            onChange={(v) => onOrden(v as OrdenProductos)}
+            opciones={OPCIONES_ORDEN}
+          />
+        </div>
+        <label className="flex min-h-11 shrink-0 items-center gap-2 text-sm sm:min-h-9">
+          <Switch checked={ocultar} onCheckedChange={onOcultar} aria-label="Ocultar inhabilitados" />
+          <span>Ocultar inhabilitados</span>
+        </label>
+      </div>
+    </div>
+  )
+}
+
+// Stock del deposito con color: Sin stock (rojo), bajo (ambar) o normal.
+function StockDeposito({ cantidad, unidadesPorCaja }: { cantidad: number; unidadesPorCaja: number | null }) {
+  const estado = estadoStock(cantidad, unidadesPorCaja)
+  const clases =
+    estado === "sin"
+      ? "border-destructive/30 bg-destructive/10 text-destructive"
+      : estado === "bajo"
+        ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+        : "border-border bg-muted/40 text-foreground"
+  const texto = cantidad === 0 ? "Sin stock" : String(cantidad)
+  const titulo = estado === "sin" ? "Sin stock" : estado === "bajo" ? "Stock bajo" : "Stock"
+  return (
+    <span
+      data-estado={estado}
+      title={titulo}
+      className={`inline-flex min-w-10 items-center justify-center rounded-md border px-2 py-0.5 text-sm font-semibold tabular-nums ${clases}`}
+    >
+      {texto}
+    </span>
+  )
+}
+
+function Margen({ price, cost }: { price: Producto["price"]; cost: Producto["cost"] }) {
+  const m = margenDe(price, cost)
+  const negativo = m.centavos < 0n
+  return (
+    <div className={negativo ? "text-destructive" : ""}>
+      <div className="tabular-nums">{formatearMonto(m.monto)}</div>
+      {m.porcentaje && <div className="text-xs tabular-nums text-muted-foreground">{m.porcentaje}</div>}
+    </div>
+  )
+}
+
+function Acciones({
+  p,
+  cargable,
+  onEditar,
+  onCargar,
+  onAlternarActivo,
+  grande = false,
+}: {
+  p: Producto
+  cargable: boolean
+  onEditar: (p: Producto) => void
+  onCargar: (p: Producto) => void
+  onAlternarActivo: (p: Producto) => void
+  grande?: boolean
+}) {
+  const icono = grande ? "size-11" : "size-11 md:size-8"
+  const parar = (f: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation()
+    f()
+  }
+  return (
+    <div className={`flex items-center gap-1 ${grande ? "" : "justify-end"}`}>
+      {cargable && (
+        <Button
+          variant="outline"
+          size="sm"
+          className={grande ? "min-h-11 flex-1" : "min-h-11 md:min-h-8"}
+          aria-label={`Cargar depósito de ${p.name}`}
+          title="Cargar depósito"
+          onClick={parar(() => onCargar(p))}
+        >
+          <PackagePlus aria-hidden />
+          Cargar
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon"
+        className={icono}
+        aria-label={`Editar ${p.name}`}
+        title="Editar"
+        onClick={parar(() => onEditar(p))}
+      >
+        <Pencil aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={`${icono} ${p.active ? "text-destructive hover:text-destructive" : ""}`}
+        aria-label={`${p.active ? "Inhabilitar" : "Habilitar"} ${p.name}`}
+        title={p.active ? "Inhabilitar" : "Habilitar"}
+        onClick={parar(() => onAlternarActivo(p))}
+      >
+        {p.active ? <PowerOff aria-hidden /> : <Power aria-hidden />}
+      </Button>
+    </div>
+  )
+}
+
+function NombreProducto({ p, nombreCategoria }: { p: Producto; nombreCategoria?: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="font-medium break-words">{p.name}</div>
+      <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+        {nombreCategoria && <span>{nombreCategoria}</span>}
+        {p.sku && <span>{p.sku}</span>}
+        {p.units_per_box && <span>Caja x {p.units_per_box}</span>}
+      </div>
+    </div>
+  )
+}
+
+function TablaProductos(props: PropsLista) {
+  const { productos, hayProductos, hayBusqueda } = props
+  // En telefono, tarjetas; en tableta y escritorio, la tabla (regla 28).
+  const telefono = useTelefono()
   return (
     <section className="flex flex-col gap-2" aria-labelledby="titulo-productos">
       <h2 id="titulo-productos" className="sr-only">
@@ -428,119 +594,160 @@ function TablaProductos({
       {!hayProductos ? (
         <p className="text-sm text-muted-foreground">Este club todavía no tiene productos.</p>
       ) : productos.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No hay productos en esta categoría.</p>
+        <p className="text-sm text-muted-foreground">
+          {hayBusqueda ? "Ningún producto coincide con la búsqueda." : "No hay productos en esta categoría."}
+        </p>
+      ) : telefono ? (
+        <TarjetasProductos {...props} />
       ) : (
-        // El scroll horizontal queda dentro de la tabla, nunca en la pagina (regla 28).
-        <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
-          <table className="w-full min-w-[46rem] text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="p-3 font-medium">Producto</th>
-                <th className="p-3 font-medium">Categoría</th>
-                <th className="p-3 text-right font-medium">Costo</th>
-                <th className="p-3 text-right font-medium">Precio</th>
-                <th className="p-3 text-right font-medium">Stock (depósito)</th>
-                <th className="p-3 font-medium">Estado</th>
-                <th className="p-3 text-right font-medium">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {productos.map((p) => {
-                const q = enDeposito(p.id)
-                // Tocar cualquier parte de la fila abre "Cargar deposito"
-                // (si hay deposito y el producto esta activo). El nombre es
-                // ademas un boton, para llegar con el teclado.
-                const cargable = puedeCargar && p.active
-                return (
-                  <tr
-                    key={p.id}
-                    onClick={cargable ? () => onCargar(p) : undefined}
-                    title={cargable ? "Cargar depósito" : undefined}
-                    className={`border-t border-border transition-colors hover:bg-muted/30 ${cargable ? "cursor-pointer" : ""} ${p.active ? "" : "text-muted-foreground"}`}
-                  >
-                    <td className="p-3">
-                      <div className="flex items-center gap-3">
-                        <Miniatura url={p.image_url} nombre={p.name} />
-                        <div className="min-w-0">
-                          {cargable ? (
-                            <button
-                              type="button"
-                              className="rounded-sm text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              aria-label={`Cargar depósito de ${p.name}`}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                onCargar(p)
-                              }}
-                            >
-                              {p.name}
-                            </button>
-                          ) : (
-                            <div className="font-medium">{p.name}</div>
-                          )}
-                          {p.sku && <div className="text-xs text-muted-foreground">{p.sku}</div>}
-                          {p.units_per_box && (
-                            <div className="text-xs text-muted-foreground">Caja x {p.units_per_box}</div>
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-3">{nombreCategoria(p.category_id)}</td>
-                    <td className="p-3 text-right tabular-nums">{formatearMonto(p.cost)}</td>
-                    <td className="p-3 text-right tabular-nums">
-                      <div>{formatearMonto(p.price)}</div>
-                      {preciosDe(p.id).map((pb) => (
-                        <div key={pb.id} className="text-xs text-muted-foreground">
-                          {pb.barra}: {formatearMonto(pb.price)}
-                        </div>
-                      ))}
-                    </td>
-                    <td
-                      className={`p-3 text-right tabular-nums ${q < 0 ? "font-semibold text-destructive" : ""}`}
-                      aria-label={`Stock de ${p.name} en depósito: ${q}`}
-                    >
-                      {q}
-                    </td>
-                    <td className="p-3">
-                      <Badge variant={p.active ? "default" : "secondary"}>{p.active ? "Activo" : "Inhabilitado"}</Badge>
-                    </td>
-                    <td className="p-2">
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={accion}
-                          aria-label={`Editar ${p.name}`}
-                          title="Editar"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onEditar(p)
-                          }}
-                        >
-                          <Pencil aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={`${accion} ${p.active ? "text-destructive hover:text-destructive" : ""}`}
-                          aria-label={`${p.active ? "Inhabilitar" : "Habilitar"} ${p.name}`}
-                          title={p.active ? "Inhabilitar" : "Habilitar"}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onAlternarActivo(p)
-                          }}
-                        >
-                          {p.active ? <PowerOff aria-hidden /> : <Power aria-hidden />}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TablaEscritorio {...props} />
       )}
     </section>
+  )
+}
+
+function TablaEscritorio({ productos, categorias, enDeposito, preciosDe, puedeCargar, onEditar, onCargar, onAlternarActivo }: PropsLista) {
+  const nombreCategoria = (id: string | null) => categorias.find((c) => c.id === id)?.name ?? "—"
+  return (
+    // El scroll horizontal queda dentro de la tabla, nunca en la pagina (regla 28).
+    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
+      <table className="w-full min-w-[52rem] text-sm">
+        <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <tr>
+            <th className="p-3 font-medium">Producto</th>
+            <th className="p-3 font-medium">Categoría</th>
+            <th className="p-3 text-right font-medium">Costo</th>
+            <th className="p-3 text-right font-medium">Precio</th>
+            <th className="p-3 text-right font-medium" title="Precio general menos costo, antes de impuestos">
+              Margen
+            </th>
+            <th className="p-3 text-right font-medium">Depósito</th>
+            <th className="p-3 font-medium">Estado</th>
+            <th className="p-3 text-right font-medium">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {productos.map((p) => {
+            const q = enDeposito(p.id)
+            // Tocar la fila tambien abre "Cargar deposito" (si hay deposito y
+            // el producto esta activo); el boton Cargar lo hace visible.
+            const cargable = puedeCargar && p.active
+            return (
+              <tr
+                key={p.id}
+                onClick={cargable ? () => onCargar(p) : undefined}
+                title={cargable ? "Cargar depósito" : undefined}
+                className={`border-t border-border transition-colors hover:bg-muted/30 ${cargable ? "cursor-pointer" : ""} ${p.active ? "" : "text-muted-foreground"}`}
+              >
+                <td className="p-3">
+                  <div className="flex items-center gap-3">
+                    <Miniatura url={p.image_url} nombre={p.name} />
+                    <NombreProducto p={p} />
+                  </div>
+                </td>
+                <td className="p-3">{nombreCategoria(p.category_id)}</td>
+                <td className="p-3 text-right tabular-nums">{formatearMonto(p.cost)}</td>
+                <td className="p-3 text-right tabular-nums">
+                  <div className="font-medium">{formatearMonto(p.price)}</div>
+                  {preciosDe(p.id).map((pb) => (
+                    <div key={pb.id} className="text-xs text-muted-foreground">
+                      {pb.barra}: {formatearMonto(pb.price)}
+                    </div>
+                  ))}
+                </td>
+                <td className="p-3 text-right">
+                  <Margen price={p.price} cost={p.cost} />
+                </td>
+                <td className="p-3 text-right" aria-label={`Stock de ${p.name} en depósito: ${q}`}>
+                  <StockDeposito cantidad={q} unidadesPorCaja={p.units_per_box ?? null} />
+                </td>
+                <td className="p-3">
+                  <Badge variant={p.active ? "default" : "secondary"}>{p.active ? "Activo" : "Inhabilitado"}</Badge>
+                </td>
+                <td className="p-2">
+                  <Acciones
+                    p={p}
+                    cargable={cargable}
+                    onEditar={onEditar}
+                    onCargar={onCargar}
+                    onAlternarActivo={onAlternarActivo}
+                  />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// Telefono: una tarjeta por producto con foto, precios, margen, stock y
+// botones grandes. Las mismas funciones que la tabla (regla 28).
+function TarjetasProductos({ productos, categorias, enDeposito, preciosDe, puedeCargar, onEditar, onCargar, onAlternarActivo }: PropsLista) {
+  const nombreCategoria = (id: string | null) => categorias.find((c) => c.id === id)?.name ?? "Sin categoría"
+  return (
+    <ul className="flex flex-col gap-3" aria-label="Productos" data-testid="productos-tarjetas">
+      {productos.map((p) => {
+        const q = enDeposito(p.id)
+        const cargable = puedeCargar && p.active
+        return (
+          <li
+            key={p.id}
+            className={`flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-xs ${p.active ? "" : "opacity-70"}`}
+          >
+            <div className="flex items-start gap-3">
+              <Miniatura url={p.image_url} nombre={p.name} tamano="md" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <NombreProducto p={p} nombreCategoria={nombreCategoria(p.category_id)} />
+                {!p.active && (
+                  <Badge variant="secondary" className="self-start">
+                    Inhabilitado
+                  </Badge>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-0.5" aria-label={`Stock de ${p.name} en depósito: ${q}`}>
+                <StockDeposito cantidad={q} unidadesPorCaja={p.units_per_box ?? null} />
+                <span className="text-xs text-muted-foreground">depósito</span>
+              </div>
+            </div>
+            <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2 text-sm">
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Precio</dt>
+                <dd className="font-semibold tabular-nums">{formatearMonto(p.price)}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Costo</dt>
+                <dd className="tabular-nums">{formatearMonto(p.cost)}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Margen</dt>
+                <dd>
+                  <Margen price={p.price} cost={p.cost} />
+                </dd>
+              </div>
+            </dl>
+            {preciosDe(p.id).length > 0 && (
+              <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                {preciosDe(p.id).map((pb) => (
+                  <span key={pb.id}>
+                    {pb.barra}: {formatearMonto(pb.price)}
+                  </span>
+                ))}
+              </div>
+            )}
+            <Acciones
+              p={p}
+              cargable={cargable}
+              onEditar={onEditar}
+              onCargar={onCargar}
+              onAlternarActivo={onAlternarActivo}
+              grande
+            />
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -1094,16 +1301,24 @@ function ProductoCampos({
 // ---------------------------------------------------------------------
 // Fotos de productos (bucket publico de solo lectura; archivo 14)
 // ---------------------------------------------------------------------
-export function Miniatura({ url, nombre, tamano = "sm" }: { url: string | null; nombre: string; tamano?: "sm" | "lg" }) {
+export function Miniatura({
+  url,
+  nombre,
+  tamano = "sm",
+}: {
+  url: string | null
+  nombre: string
+  tamano?: "sm" | "md" | "lg"
+}) {
   const [fallo, setFallo] = useState(false)
-  const clases = tamano === "lg" ? "size-24 rounded-xl" : "size-10 rounded-lg"
+  const clases = tamano === "lg" ? "size-24 rounded-xl" : tamano === "md" ? "size-16 rounded-xl" : "size-10 rounded-lg"
   if (!url || fallo) {
     return (
       <span
         aria-hidden
         className={`${clases} flex shrink-0 items-center justify-center border border-dashed border-border bg-muted/50 text-muted-foreground`}
       >
-        <ImageIcon className={tamano === "lg" ? "size-7" : "size-4"} />
+        <ImageIcon className={tamano === "sm" ? "size-4" : "size-7"} />
       </span>
     )
   }

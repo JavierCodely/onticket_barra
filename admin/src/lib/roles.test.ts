@@ -4,6 +4,7 @@ import sql from "../../../supabase/sql/33_caja_online_rrpp.sql?raw"
 import sql24 from "../../../supabase/sql/24_caja_rrpp.sql?raw"
 import { describirActividad, NOMBRES_VACIOS, type Actividad } from "./historial"
 import {
+  DESCRIPCION_ROLES,
   destinoDeRol,
   esRolDeCaja,
   esRolPosnet,
@@ -25,6 +26,24 @@ describe("etiquetas de rol", () => {
     expect(enBase).toEqual(["bartender", "cashier", "cashier_online", "cashier_online_rrpp", "cashier_rrpp", "club_admin"])
     expect(Object.keys(ETIQUETA_ROL).sort()).toEqual(enBase)
     expect(Object.keys(ETIQUETA_ROL_HISTORIAL).sort()).toEqual(enBase)
+  })
+
+  it("cada rol que acepta la base tiene su explicacion para Personal, una sola vez y completa", () => {
+    expect(DESCRIPCION_ROLES.map((d) => d.rol).sort()).toEqual(enBase)
+    for (const d of DESCRIPCION_ROLES) {
+      expect(d.que.length).toBeGreaterThan(20)
+      expect(d.entra.length).toBeGreaterThan(5)
+      expect(d.necesita.length).toBeGreaterThan(3)
+    }
+    // Como entra cada uno: PIN los del posnet y la barra, email los demas.
+    for (const d of DESCRIPCION_ROLES) {
+      expect(d.entra.includes("PIN")).toBe(esRolPosnet(d.rol))
+    }
+    // Lo que necesita asignado coincide con destinoDeRol.
+    for (const d of DESCRIPCION_ROLES) {
+      const destino = destinoDeRol(d.rol)
+      expect(d.necesita.startsWith(destino === "caja" ? "Una caja" : destino === "barra" ? "Una barra" : "Nada")).toBe(true)
+    }
   })
 
   it("los roles del posnet son los que la base deja entrar con usuario + PIN (users_login_check)", () => {

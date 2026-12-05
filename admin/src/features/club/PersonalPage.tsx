@@ -28,7 +28,7 @@ import {
   type Persona,
   type Ubicacion,
 } from "@/lib/datos"
-import { destinoDeRol, esRolPosnet, etiquetaRol, ETIQUETA_ROL, rolFijo, ROLES_POSNET } from "@/lib/roles"
+import { DESCRIPCION_ROLES, destinoDeRol, esRolPosnet, etiquetaRol, ETIQUETA_ROL, rolFijo, ROLES_POSNET } from "@/lib/roles"
 import {
   esPinTrivial,
   limpiarPin,
@@ -304,7 +304,39 @@ export function PersonalPage({ client, clubId }: Props) {
           )}
         </DialogContent>
       </Dialog>
+
+      <ExplicacionRoles />
     </div>
+  )
+}
+
+// Al pie de Personal: que hace cada rol, como entra y que necesita asignado.
+function ExplicacionRoles() {
+  return (
+    <Card data-testid="explicacion-roles">
+      <CardHeader>
+        <CardTitle>Qué hace cada rol</CardTitle>
+        <CardDescription>Cada persona tiene un solo rol y pertenece solo a este club.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          {DESCRIPCION_ROLES.map((d) => (
+            <div key={d.rol} className="flex min-w-0 flex-col gap-1 rounded-lg border border-border p-3 text-sm">
+              <dt className="font-semibold">{ETIQUETA_ROL[d.rol]}</dt>
+              <dd className="text-muted-foreground">{d.que}</dd>
+              <dd>
+                <span className="font-medium">Entra: </span>
+                <span className="text-muted-foreground">{d.entra}</span>
+              </dd>
+              <dd>
+                <span className="font-medium">Necesita: </span>
+                <span className="text-muted-foreground">{d.necesita}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
   )
 }
 

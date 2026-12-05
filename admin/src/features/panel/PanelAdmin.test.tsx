@@ -274,7 +274,7 @@ describe("PanelAdmin", () => {
     await userEvent.click(screen.getByRole("button", { name: "Personal" }))
 
     expect(await screen.findByText("Ana Pérez")).toBeInTheDocument()
-    expect(screen.getByText("Cajero")).toBeInTheDocument()
+    expect(within(screen.getByText("Ana Pérez").closest("tr") as HTMLElement).getByText("Cajero")).toBeInTheDocument()
 
     const consultasUsers = falso.consultas.filter((c) => c.tabla === "users")
     expect(consultasUsers).toContainEqual({ tabla: "users", metodo: "eq", args: ["club_id", "club-1"] })
