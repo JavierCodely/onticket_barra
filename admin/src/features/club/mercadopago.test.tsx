@@ -199,6 +199,82 @@ describe("Configuración: local en Mercado Pago", () => {
     expect(falso.escrituras).toEqual([])
   })
 
+  it("corrige el local que ya existe: abre con sus datos, no mueve la ubicación sola y la cambia con «Usar mi ubicación»", async () => {
+    let pedidos = 0
+    const original = Object.getOwnPropertyDescriptor(navigator, "geolocation")
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        getCurrentPosition: (ok: PositionCallback) => {
+          pedidos++
+          ok({ coords: { latitude: -25.597, longitude: -54.578, accuracy: 8 } } as GeolocationPosition)
+        },
+      },
+    })
+    try {
+      const lugarMal = { calle: "Av. 1", numero: "742", ciudad: "Iguazú", provincia: "Misiones", latitud: -34.6, longitud: -58.38 }
+      const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+        mp_accounts: [ok(CUENTA)],
+        "fn:mp-cuenta": [
+          ok({
+            ok: true,
+            sucursales: [{ id: "9", nombre: "Club Centro", direccion: "Av. 1 742, Iguazú", del_club: true, lugar: lugarMal }],
+            usada: "9",
+          }),
+          ok({
+            ok: true,
+            sucursal: {
+              id: "9",
+              nombre: "Club Centro",
+              direccion: "Av. 1 742, Iguazú, Misiones",
+              del_club: true,
+              lugar: { ...lugarMal, latitud: -25.597, longitud: -54.578 },
+            },
+          }),
+        ],
+      })
+      render(<MercadoPagoConfig client={falso.client} clubId={CLUB} supabaseUrl="https://abc.supabase.co" />)
+      await screen.findByTestId("mp-local-listo")
+      await userEvent.click(screen.getByRole("button", { name: "Corregir datos del local" }))
+      expect(screen.getByTestId("mp-local-corregir")).toBeInTheDocument()
+      // Abre con lo que hay en Mercado Pago y no pide la ubicación sin un toque.
+      expect(screen.getByLabelText("Nombre del local")).toHaveValue("Club Centro")
+      expect(screen.getByLabelText("Ciudad")).toHaveValue("Iguazú")
+      expect(screen.getByLabelText("Ubicación en el mapa")).toHaveValue("-34.600000, -58.380000")
+      expect(pedidos).toBe(0)
+
+      // Cancelar vuelve a la vista del local sin llamar a Mercado Pago.
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+      expect(screen.getByTestId("mp-local-listo")).toBeInTheDocument()
+      expect(falso.invocaciones).toHaveLength(1)
+
+      await userEvent.click(screen.getByRole("button", { name: "Corregir datos del local" }))
+      await userEvent.click(screen.getByRole("button", { name: /Usar mi ubicación/ }))
+      expect(screen.getByLabelText("Ubicación en el mapa")).toHaveValue("-25.597000, -54.578000")
+      expect(pedidos).toBe(1)
+      await userEvent.click(screen.getByRole("button", { name: "Guardar los cambios en Mercado Pago" }))
+      expect(await screen.findByTestId("mp-local-listo")).toHaveTextContent("Datos del local corregidos")
+      expect(falso.invocaciones[1]).toEqual({
+        nombre: "mp-cuenta",
+        body: {
+          club_id: CLUB,
+          accion: "editar_sucursal",
+          nombre: "Club Centro",
+          calle: "Av. 1",
+          numero: "742",
+          ciudad: "Iguazú",
+          provincia: "Misiones",
+          latitud: -25.597,
+          longitud: -54.578,
+        },
+      })
+      expect(falso.escrituras).toEqual([])
+    } finally {
+      if (original) Object.defineProperty(navigator, "geolocation", original)
+      else delete (navigator as { geolocation?: unknown }).geolocation
+    }
+  })
+
   it("al abrir el formulario pide permiso y toma la ubicación actual del aparato", async () => {
     const pedidos: PositionOptions[] = []
     const original = Object.getOwnPropertyDescriptor(navigator, "geolocation")

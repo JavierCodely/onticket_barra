@@ -16,8 +16,12 @@
 //                  longitud }: crea la sucursal del club (codigo OT + id del
 //                  club). Si ya existe, la devuelve. Reemplaza al asistente
 //                  docs/mp-crear-caja.ps1: nadie abre una terminal.
+//   editar_sucursal { los mismos datos }: corrige nombre, direccion y
+//                  ubicacion de la sucursal que se usa (PUT); su codigo y sus
+//                  cajas no cambian.
 //   crear_caja     { cash_register_id }: crea la caja (POS) de Mercado Pago de
-//                  una caja activa del club (codigo OT + id de la caja) y
+//                  una caja activa del club (codigo = nombre del club + nombre
+//                  de la caja, por ejemplo CLUBCENTROCAJA2) y
 //                  devuelve el codigo; el panel lo guarda en
 //                  cash_registers.mp_external_pos_id como siempre (regla 56).
 //                  Si ya existe, devuelve el mismo codigo.
@@ -56,8 +60,11 @@ export type Dependencias = {
   ) => Promise<string>
   desconectar: (clubId: string, actor: Actor) => Promise<boolean>
   tokenDelClub: (clubId: string) => Promise<string | null>
-  // Caja activa del club (null si no es del club, esta inactiva o dada de baja).
-  caja: (clubId: string, cajaId: string) => Promise<{ id: string; nombre: string } | null>
+  // Caja activa del club con el nombre del club (null si no es del club, esta
+  // inactiva o dada de baja).
+  caja: (clubId: string, cajaId: string) => Promise<{ id: string; nombre: string; club: string } | null>
+  // El codigo de Mercado Pago ya lo tiene guardado otra caja.
+  codigoDeOtraCaja: (codigo: string, cajaId: string) => Promise<boolean>
   urlWebhook: (clubId: string) => string
   origen?: string
 }
@@ -72,13 +79,20 @@ export const REGEX_SECRETO = /^[A-Za-z0-9_-]{16,200}$/
 // accion encuentra lo que ya se creo y no duplica.
 export const codigoMp = (uuid: string) => `OT${uuid.replace(/-/g, "").toUpperCase()}`
 
-// Codigo de una caja: su nombre en letras y numeros (sin tildes, hasta 24) +
-// "OT" + los primeros 8 del uuid, para reconocerla en Mercado Pago
-// ("Caja 2" -> CAJA2OT8C4DE734). Se fija al crearla: el panel lo guarda en
-// mp_external_pos_id y cambiar el nombre despues no lo cambia.
-export function codigoCajaMp(nombre: string, uuid: string): string {
-  const limpio = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "")
-  return `${(limpio || "CAJA").slice(0, 24)}OT${uuid.replace(/-/g, "").slice(0, 8).toUpperCase()}`
+// Nombre en letras y numeros, sin tildes ni espacios, en mayusculas (Mercado
+// Pago solo acepta letras y numeros en el codigo).
+const soloLetrasYNumeros = (t: string) =>
+  t.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+
+// Codigo de una caja en Mercado Pago: el nombre del club + el de la caja
+// (hasta 18 letras o numeros cada uno), para reconocerla a simple vista
+// ("Club Centro" + "Caja 2" -> CLUBCENTROCAJA2). Sin nada al azar. Si ese
+// codigo ya lo tiene otra caja, se le suma un numero (n = 2, 3...):
+// CLUBCENTROCAJA22. Se fija al crearla: el panel lo guarda en
+// mp_external_pos_id y cambiar un nombre despues no lo cambia.
+export function codigoCajaMp(club: string, caja: string, n = 1): string {
+  const base = `${(soloLetrasYNumeros(club) || "CLUB").slice(0, 18)}${(soloLetrasYNumeros(caja) || "CAJA").slice(0, 18)}`
+  return n > 1 ? `${base}${n}` : base
 }
 
 export function sucursalAUsar(lista: SucursalMP[], clubId: string): SucursalMP | null {
@@ -214,11 +228,12 @@ export function crearHandler(deps: Dependencias) {
       }
       case "sucursales":
       case "crear_sucursal":
+      case "editar_sucursal":
       case "crear_caja": {
         // Se valida el pedido antes de tocar la base o Mercado Pago.
         let datosSucursal: DatosSucursal | null = null
         let cajaId: string | null = null
-        if (c.accion === "crear_sucursal") {
+        if (c.accion === "crear_sucursal" || c.accion === "editar_sucursal") {
           const v = validarSucursal(c, clubId)
           if ("error" in v) return json({ error: v.error, code: "invalido", campo: v.campo }, 400, cors)
           datosSucursal = v.datos
@@ -236,12 +251,20 @@ export function crearHandler(deps: Dependencias) {
         const t = await deps.tokenDelClub(clubId)
         if (!t) return json({ error: "Primero conectá la cuenta de Mercado Pago.", code: "sin_cuenta" }, 422, cors)
         const mp = deps.mp(t)
+        // Codigo de la caja: el primero que no tenga guardado otra caja.
+        let codigo: string | null = null
+        if (caja) {
+          for (let n = 1; n <= 50 && !codigo; n++) {
+            const probar = codigoCajaMp(caja.club, caja.nombre, n)
+            if (!(await deps.codigoDeOtraCaja(probar, caja.id))) codigo = probar
+          }
+          if (!codigo) {
+            return json({ error: "Ya hay demasiadas cajas con ese nombre. Cambiale el nombre a la caja.", code: "invalido" }, 400, cors)
+          }
+        }
         try {
-          if (caja) {
-            const codigo = codigoCajaMp(caja.nombre, caja.id)
-            if (await mp.cajaExiste(codigo)) {
-              return json({ ok: true, external_pos_id: codigo, ya_existia: true }, 200, cors)
-            }
+          if (codigo && await mp.cajaExiste(codigo)) {
+            return json({ ok: true, external_pos_id: codigo, ya_existia: true }, 200, cors)
           }
           const cuenta = await mp.cuenta()
           const lista = await mp.sucursales(cuenta.id)
@@ -254,8 +277,26 @@ export function crearHandler(deps: Dependencias) {
                 nombre: s.nombre,
                 direccion: s.direccion,
                 del_club: s.externalId === codigoMp(clubId),
+                lugar: s.lugar ?? null,
               })),
               usada: usada?.id ?? null,
+            }, 200, cors)
+          }
+          if (datosSucursal && c.accion === "editar_sucursal") {
+            // Se corrige la sucursal que usan las cajas; su codigo no cambia.
+            if (!usada) {
+              return json({ error: "Todavía no hay un local para corregir.", code: "sin_sucursal" }, 422, cors)
+            }
+            const s = await mp.editarSucursal(cuenta.id, usada.id, datosSucursal)
+            return json({
+              ok: true,
+              sucursal: {
+                id: usada.id,
+                nombre: s.nombre,
+                direccion: s.direccion,
+                del_club: usada.externalId === codigoMp(clubId),
+                lugar: s.lugar ?? null,
+              },
             }, 200, cors)
           }
           if (datosSucursal) {
@@ -280,8 +321,7 @@ export function crearHandler(deps: Dependencias) {
                 code: "varias_sucursales",
               }, 422, cors)
           }
-          const codigo = codigoCajaMp(caja!.nombre, caja!.id)
-          await mp.crearCaja({ externalId: codigo, nombre: caja!.nombre.slice(0, 60), sucursal: usada })
+          await mp.crearCaja({ externalId: codigo!, nombre: caja!.nombre.slice(0, 60), sucursal: usada })
           return json({ ok: true, external_pos_id: codigo, ya_existia: false }, 200, cors)
         } catch (e) {
           if (!(e instanceof ErrorMP)) throw e
@@ -292,12 +332,21 @@ export function crearHandler(deps: Dependencias) {
             }, 422, cors)
           }
           if (e.status === 400 || e.status === 404 || e.status === 409 || e.status === 422) {
-            const opciones = opcionesDelError(e.mensaje)
-            const que = c.accion === "crear_sucursal" ? "los datos del local" : "la caja"
+            const campo = /city_name/.test(e.mensaje) ? "ciudad" : /state_name/.test(e.mensaje) ? "provincia" : null
+            let opciones = opcionesDelError(e.mensaje)
+            // Ciudad rechazada sin la lista: se busca la de la provincia (en
+            // varias son los departamentos: Puerto Esperanza -> Iguazu).
+            if (campo === "ciudad" && opciones.length === 0 && datosSucursal) {
+              opciones = await mp.ciudades(datosSucursal.provincia).catch(() => [])
+            }
+            const que = c.accion === "crear_caja" ? "la caja" : "los datos del local"
+            const ayuda = campo === "ciudad" && opciones.length
+              ? " Elegí de la lista la ciudad o el departamento donde está el local."
+              : ""
             return json({
-              error: `Mercado Pago no aceptó ${que}.${e.mensaje ? ` ${e.mensaje.slice(0, 300)}` : ""}`,
+              error: `Mercado Pago no aceptó ${que}.${e.mensaje ? ` ${e.mensaje.slice(0, 300)}` : ""}${ayuda}`,
               code: "rechazado",
-              campo: /city_name/.test(e.mensaje) ? "ciudad" : /state_name/.test(e.mensaje) ? "provincia" : null,
+              campo,
               opciones,
             }, 422, cors)
           }

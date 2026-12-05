@@ -6,7 +6,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { enArgentina, leerCoordenadas, textoCoordenadas } from "@/lib/coordenadas"
-import { crearSucursalMp, ErrorMp, listarSucursalesMp, type SucursalMp } from "@/lib/datos"
+import {
+  crearSucursalMp,
+  editarSucursalMp,
+  ErrorMp,
+  listarSucursalesMp,
+  type LugarMp,
+  type SucursalMp,
+} from "@/lib/datos"
 
 // Local (sucursal) del club en Mercado Pago. Las cajas de Mercado Pago cuelgan
 // de una sucursal: antes se creaba con un asistente en la terminal
@@ -50,6 +57,9 @@ export function MercadoPagoLocal({ client, clubId }: Props) {
   const [sucursales, setSucursales] = useState<SucursalMp[]>([])
   const [usada, setUsada] = useState<string | null>(null)
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
+  // Formulario abierto para corregir el local que ya existe.
+  const [corrigiendo, setCorrigiendo] = useState(false)
+  const [corregido, setCorregido] = useState(false)
 
   useEffect(() => {
     let vigente = true
@@ -72,6 +82,11 @@ export function MercadoPagoLocal({ client, clubId }: Props) {
 
   const actual = sucursales.find((s) => s.id === usada) ?? null
 
+  function reemplazar(s: SucursalMp) {
+    setSucursales((prev) => [...prev.filter((x) => x.id !== s.id), s])
+    setUsada(s.id)
+  }
+
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-3" data-testid="mp-local">
       <div className="flex flex-col gap-0.5">
@@ -88,16 +103,51 @@ export function MercadoPagoLocal({ client, clubId }: Props) {
           <AlertDescription>{errorCarga}</AlertDescription>
         </Alert>
       )}
-      {estado === "listo" && actual && (
+      {estado === "listo" && actual && corrigiendo && (
+        <div className="flex flex-col gap-2" data-testid="mp-local-corregir">
+          <p className="text-sm text-muted-foreground">
+            Corregí los datos de <strong>{actual.nombre}</strong>. Las cajas de Mercado Pago siguen en este local y
+            cobran igual.
+          </p>
+          <FormularioLocal
+            inicial={{ nombre: actual.nombre, ...(actual.lugar ?? {}) }}
+            editar
+            onCancelar={() => setCorrigiendo(false)}
+            onCrear={async (local) => {
+              const s = await editarSucursalMp(client, clubId, local)
+              reemplazar({ ...s, id: actual.id })
+              setCorrigiendo(false)
+              setCorregido(true)
+            }}
+          />
+        </div>
+      )}
+      {estado === "listo" && actual && !corrigiendo && (
         <div className="flex flex-col gap-1 text-sm" data-testid="mp-local-listo">
           <div className="flex flex-wrap items-center gap-2">
             <Badge>Listo</Badge>
             <span className="font-medium">{actual.nombre}</span>
           </div>
           {actual.direccion && <span className="text-muted-foreground">{actual.direccion}</span>}
+          {corregido && (
+            <span role="status" className="text-success">
+              Datos del local corregidos en Mercado Pago.
+            </span>
+          )}
           <span className="text-muted-foreground">
             Siguiente paso: <strong>Cajas/Barras</strong> → en cada caja, <strong>Activar cobro con QR</strong>.
           </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-1 min-h-11 self-start sm:min-h-9"
+            onClick={() => {
+              setCorregido(false)
+              setCorrigiendo(true)
+            }}
+          >
+            Corregir datos del local
+          </Button>
         </div>
       )}
       {estado === "listo" && !actual && (
@@ -109,11 +159,7 @@ export function MercadoPagoLocal({ client, clubId }: Props) {
             </p>
           )}
           <FormularioLocal
-            onCrear={async (local) => {
-              const s = await crearSucursalMp(client, clubId, local)
-              setSucursales((prev) => [...prev.filter((x) => x.id !== s.id), s])
-              setUsada(s.id)
-            }}
+            onCrear={async (local) => reemplazar(await crearSucursalMp(client, clubId, local))}
           />
         </>
       )}
@@ -123,13 +169,30 @@ export function MercadoPagoLocal({ client, clubId }: Props) {
 
 type LocalNuevo = Parameters<typeof crearSucursalMp>[2]
 
-function FormularioLocal({ onCrear }: { onCrear: (local: LocalNuevo) => Promise<void> }) {
-  const [nombre, setNombre] = useState("")
-  const [calle, setCalle] = useState("")
-  const [numero, setNumero] = useState("")
-  const [ciudad, setCiudad] = useState("")
-  const [provincia, setProvincia] = useState("")
-  const [coordenadas, setCoordenadas] = useState("")
+// editar: corrige el local que ya existe. Abre con sus datos y su ubicacion y
+// NO pide la ubicacion del aparato sola (quien corrige el nombre desde su casa
+// no tiene que mover el local): se toma con «Usar mi ubicación».
+function FormularioLocal({
+  onCrear,
+  inicial,
+  editar = false,
+  onCancelar,
+}: {
+  onCrear: (local: LocalNuevo) => Promise<void>
+  inicial?: Partial<LugarMp> & { nombre?: string }
+  editar?: boolean
+  onCancelar?: () => void
+}) {
+  const [nombre, setNombre] = useState(inicial?.nombre ?? "")
+  const [calle, setCalle] = useState(inicial?.calle ?? "")
+  const [numero, setNumero] = useState(inicial?.numero ?? "")
+  const [ciudad, setCiudad] = useState(inicial?.ciudad ?? "")
+  const [provincia, setProvincia] = useState(inicial?.provincia ?? "")
+  const [coordenadas, setCoordenadas] = useState(
+    typeof inicial?.latitud === "number" && typeof inicial?.longitud === "number"
+      ? textoCoordenadas({ latitud: inicial.latitud, longitud: inicial.longitud })
+      : "",
+  )
   const [error, setError] = useState<string | null>(null)
   const [campoMal, setCampoMal] = useState<string | null>(null)
   const [opciones, setOpciones] = useState<{ campo: string; lista: string[] } | null>(null)
@@ -168,9 +231,10 @@ function FormularioLocal({ onCrear }: { onCrear: (local: LocalNuevo) => Promise<
     )
   }
 
-  // Al abrir el formulario se pide la ubicacion actual sin esperar un toque.
+  // Al abrir el formulario para crear se pide la ubicacion actual sin esperar
+  // un toque. Al corregir, no.
   useEffect(() => {
-    usarMiUbicacion()
+    if (!editar) usarMiUbicacion()
   }, [])
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -212,7 +276,13 @@ function FormularioLocal({ onCrear }: { onCrear: (local: LocalNuevo) => Promise<
         ...c,
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo crear el local en Mercado Pago.")
+      setError(
+        err instanceof Error
+          ? err.message
+          : editar
+            ? "No se pudo corregir el local en Mercado Pago."
+            : "No se pudo crear el local en Mercado Pago.",
+      )
       if (err instanceof ErrorMp) {
         setCampoMal(err.campo)
         setOpciones(err.campo && err.opciones.length ? { campo: err.campo, lista: err.opciones } : null)
@@ -326,14 +396,25 @@ function FormularioLocal({ onCrear }: { onCrear: (local: LocalNuevo) => Promise<
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Se usa la ubicación actual de este aparato: cargá el local estando en el club. Si no, en Google Maps mantené apretado (o clic derecho) sobre
+          {editar
+            ? "Para poner la ubicación correcta, tocá «Usar mi ubicación» estando en el club."
+            : "Se usa la ubicación actual de este aparato: cargá el local estando en el club."} Si no, en Google Maps mantené apretado (o clic derecho) sobre
           el local, tocá los números que aparecen para copiarlos y pegalos acá.
         </p>
       </div>
 
-      <Button type="submit" className="min-h-11 self-start sm:min-h-9" disabled={enviando}>
-        {enviando ? "Creando…" : "Crear el local en Mercado Pago"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" className="min-h-11 sm:min-h-9" disabled={enviando}>
+          {editar
+            ? enviando ? "Guardando…" : "Guardar los cambios en Mercado Pago"
+            : enviando ? "Creando…" : "Crear el local en Mercado Pago"}
+        </Button>
+        {onCancelar && (
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={enviando} onClick={onCancelar}>
+            Cancelar
+          </Button>
+        )}
+      </div>
       {error && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>

@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.13"
 import {
   centavos,
+  ciudadesDeProvincia,
   clienteMP,
   ErrorMP,
   interpretarOrden,
@@ -202,7 +203,13 @@ Deno.test("crear sucursal y caja: cuerpo como el asistente, con idempotencia y t
     latitud: -26.02,
     longitud: -54.6,
   })
-  assertEquals(s, { id: "5678", externalId: "OTC1", nombre: "Club A", direccion: "Av. 1 742, Iguazú, Misiones" })
+  assertEquals(s, {
+    id: "5678",
+    externalId: "OTC1",
+    nombre: "Club A",
+    direccion: "Av. 1 742, Iguazú, Misiones",
+    lugar: { calle: "Av. 1", numero: "742", ciudad: "Iguazú", provincia: "Misiones", latitud: null, longitud: null },
+  })
   assertEquals(llamadas[0].url, "https://api.mercadopago.com/users/123456/stores")
   const cuerpo = JSON.parse(String(llamadas[0].init.body))
   assertEquals(cuerpo.external_id, "OTC1")
@@ -224,6 +231,46 @@ Deno.test("crear sucursal y caja: cuerpo como el asistente, con idempotencia y t
   await assertRejects(() => mp.crearCaja({ externalId: "con espacio", nombre: "x", sucursal: s }), ErrorMP)
 })
 
+Deno.test("editar sucursal: PUT con nombre y ubicacion, sin cambiar su codigo ni mandar el token en el cuerpo", async () => {
+  const { f, llamadas } = fetchFalso([
+    {
+      status: 200,
+      cuerpo: {
+        id: 5678,
+        name: "Club Centro",
+        external_id: "OTC1",
+        location: { street_name: "San Martín", street_number: "10", city_name: "Iguazú", state_name: "Misiones", latitude: "-25.6", longitude: -54.57 },
+      },
+    },
+    { status: 200, cuerpo: {} },
+  ])
+  const mp = clienteMP("APP_USR-t", f)
+  const datos = {
+    externalId: "OTC1",
+    nombre: "Club Centro",
+    calle: "San Martín",
+    numero: "10",
+    ciudad: "Iguazú",
+    provincia: "Misiones",
+    latitud: -25.6,
+    longitud: -54.57,
+  }
+  const s = await mp.editarSucursal("123456", "5678", datos)
+  assertEquals(llamadas[0].url, "https://api.mercadopago.com/users/123456/stores/5678")
+  assertEquals(llamadas[0].init.method, "PUT")
+  const cuerpo = JSON.parse(String(llamadas[0].init.body))
+  assertEquals(cuerpo.name, "Club Centro")
+  assertEquals("external_id" in cuerpo, false)
+  assertEquals([cuerpo.location.latitude, cuerpo.location.longitude, cuerpo.location.city_name], [-25.6, -54.57, "Iguazú"])
+  assertEquals(String(llamadas[0].init.body).includes("APP_USR-t"), false)
+  assertEquals(s.lugar, { calle: "San Martín", numero: "10", ciudad: "Iguazú", provincia: "Misiones", latitud: -25.6, longitud: -54.57 })
+  // Respuesta sin la sucursal: se arma con lo enviado.
+  const armada = await mp.editarSucursal("123456", "5678", datos)
+  assertEquals([armada.id, armada.nombre, armada.lugar?.latitud], ["5678", "Club Centro", -25.6])
+  await assertRejects(() => mp.editarSucursal("123456", "../x", datos), ErrorMP)
+  await assertRejects(() => mp.editarSucursal("abc", "5678", datos), ErrorMP)
+})
+
 Deno.test("mensaje del error con tildes y opciones validas", async () => {
   const cuerpo = { message: "location.city_name was invalid, valid values: [Eldorado, Iguazú, \"Puerto Libertad\"]", error: "bad_request" }
   assertEquals(mensajeDeError(cuerpo), cuerpo.message)
@@ -235,4 +282,29 @@ Deno.test("mensaje del error con tildes y opciones validas", async () => {
   const { f } = fetchFalso([{ status: 400, cuerpo }])
   const e = await assertRejects(() => clienteMP("APP_USR-t", f).cajaExiste("X").then(() => clienteMP("APP_USR-t", f).cuenta()), ErrorMP)
   assertEquals((e as ErrorMP).mensaje.includes("Iguazú"), true)
+})
+
+Deno.test("ciudades de la provincia: lista publica de Mercado Libre, sin token, sin tildes para buscar la provincia", async () => {
+  const { f, llamadas } = fetchFalso([
+    { status: 200, cuerpo: { states: [{ id: "TUxBUE1JU3MzNjIx", name: "Misiones" }, { id: "X1", name: "Córdoba" }] } },
+    { status: 200, cuerpo: { cities: [{ name: "Posadas" }, { name: "Iguazú" }, { name: "Eldorado" }, { name: "Iguazú" }, { name: "" }] } },
+    { status: 200, cuerpo: { states: [{ id: "X1", name: "Córdoba" }] } },
+    { status: 200, cuerpo: { cities: [{ name: "Capital" }] } },
+  ])
+  assertEquals(await ciudadesDeProvincia("Misiones", f), ["Eldorado", "Iguazú", "Posadas"])
+  assertEquals(llamadas[0].url, "https://api.mercadolibre.com/classified_locations/countries/AR")
+  assertEquals(llamadas[1].url, "https://api.mercadolibre.com/classified_locations/states/TUxBUE1JU3MzNjIx")
+  assertEquals(JSON.stringify(llamadas[0].init.headers).includes("Authorization"), false)
+  // "cordoba" sin tilde encuentra "Córdoba".
+  assertEquals(await ciudadesDeProvincia("cordoba", f), ["Capital"])
+})
+
+Deno.test("ciudades de la provincia: provincia desconocida, error o sin red = lista vacia", async () => {
+  const desconocida = fetchFalso([{ status: 200, cuerpo: { states: [{ id: "X1", name: "Misiones" }] } }])
+  assertEquals(await ciudadesDeProvincia("Atlantida", desconocida.f), [])
+  assertEquals(desconocida.llamadas.length, 1)
+  assertEquals(await ciudadesDeProvincia("Misiones", fetchFalso([{ status: 500, cuerpo: {} }]).f), [])
+  const sinRed = (() => Promise.reject(new TypeError("red"))) as unknown as typeof fetch
+  assertEquals(await ciudadesDeProvincia("Misiones", sinRed), [])
+  assertEquals(await ciudadesDeProvincia("  ", sinRed), [])
 })

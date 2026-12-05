@@ -7,6 +7,7 @@
 //   GET  /users/me               la cuenta del Access Token (site_id MLA)
 //   GET  /pos?external_id=...    la caja (POS) existe en esa cuenta
 //   GET  /users/{id}/stores/search, POST /users/{id}/stores   sucursales
+//   PUT  /users/{id}/stores/{store_id}   corregir la sucursal desde el panel
 //   POST /v2/pos                 crear la caja (POS) desde el panel
 //
 // El token nunca se loguea ni se devuelve. fetch se inyecta: las pruebas
@@ -61,7 +62,23 @@ export type PedidoOrden = {
 export type CuentaMP = { id: string; nickname: string | null; siteId: string | null; esPrueba: boolean }
 
 // Sucursal (store) de Mercado Pago. Las cajas (POS) cuelgan de una sucursal.
-export type SucursalMP = { id: string; externalId: string | null; nombre: string; direccion: string | null }
+// lugar: los datos sueltos de la direccion, para corregirla desde el panel
+// (solo si Mercado Pago los manda).
+export type LugarSucursal = {
+  calle: string | null
+  numero: string | null
+  ciudad: string | null
+  provincia: string | null
+  latitud: number | null
+  longitud: number | null
+}
+export type SucursalMP = {
+  id: string
+  externalId: string | null
+  nombre: string
+  direccion: string | null
+  lugar?: LugarSucursal
+}
 
 export type DatosSucursal = {
   externalId: string
@@ -85,7 +102,43 @@ export type ClienteMP = {
   // userId: el id de la cuenta (GET /users/me).
   sucursales: (userId: string) => Promise<SucursalMP[]>
   crearSucursal: (userId: string, d: DatosSucursal) => Promise<SucursalMP>
+  // Corrige nombre y direccion de una sucursal; su codigo (external_id) no cambia.
+  editarSucursal: (userId: string, sucursalId: string, d: DatosSucursal) => Promise<SucursalMP>
   crearCaja: (d: DatosCaja) => Promise<void>
+  // Ciudades que Mercado Pago acepta en una provincia (vacio si no se sabe).
+  ciudades: (provincia: string) => Promise<string[]>
+}
+
+// Mercado Pago valida city_name con la lista publica de Mercado Libre: en
+// varias provincias son los departamentos (Misiones: Iguazu, no Puerto
+// Esperanza). Cuando rechaza la ciudad sin listar las validas, se lee de aca.
+// Es publica: no lleva el token.
+export const API_UBICACIONES = "https://api.mercadolibre.com/classified_locations"
+
+const comparable = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "")
+
+export async function ciudadesDeProvincia(provincia: string, f: typeof fetch = fetch): Promise<string[]> {
+  const leer = async (url: string) => {
+    try {
+      const r = await f(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(ESPERA_MS) })
+      return r.ok ? ((await r.json().catch(() => null)) as Record<string, unknown> | null) : null
+    } catch {
+      return null
+    }
+  }
+  const buscada = comparable(provincia)
+  if (!buscada) return []
+  const pais = await leer(`${API_UBICACIONES}/countries/AR`)
+  const estados = Array.isArray(pais?.states) ? (pais.states as Record<string, unknown>[]) : []
+  const estado = estados.find((e) => typeof e.name === "string" && comparable(e.name) === buscada)
+  const id = typeof estado?.id === "string" ? estado.id : null
+  if (!id || !/^[A-Za-z0-9=_-]{1,80}$/.test(id)) return []
+  const datos = await leer(`${API_UBICACIONES}/states/${encodeURIComponent(id)}`)
+  const ciudades = Array.isArray(datos?.cities) ? (datos.cities as Record<string, unknown>[]) : []
+  const nombres = ciudades
+    .map((c) => (typeof c.name === "string" ? c.name.trim() : ""))
+    .filter((n) => n.length > 0 && n.length <= 80)
+  return [...new Set(nombres)].sort((a, b) => a.localeCompare(b, "es")).slice(0, 500)
 }
 
 export const REGEX_CODIGO_MP = /^[A-Za-z0-9]{1,40}$/
@@ -198,11 +251,37 @@ function sucursal(v: unknown): SucursalMP | null {
   const l = (s.location && typeof s.location === "object" ? s.location : {}) as Record<string, unknown>
   const armada = [texto(l.street_name), texto(l.street_number)].filter(Boolean).join(" ")
   const lugar = [armada, texto(l.city_name), texto(l.state_name)].filter(Boolean).join(", ")
+  const coordenada = (v: unknown) => {
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN
+    return Number.isFinite(n) ? n : null
+  }
+  const suelto: LugarSucursal = {
+    calle: texto(l.street_name),
+    numero: texto(l.street_number),
+    ciudad: texto(l.city_name),
+    provincia: texto(l.state_name),
+    latitud: coordenada(l.latitude),
+    longitud: coordenada(l.longitude),
+  }
+  const tieneLugar = Object.values(suelto).some((v) => v !== null)
   return {
     id,
     externalId: texto(s.external_id),
     nombre: texto(s.name) ?? `Sucursal ${id}`,
     direccion: texto(l.address_line) ?? (lugar || null),
+    ...(tieneLugar ? { lugar: suelto } : {}),
+  }
+}
+
+function cuerpoUbicacion(s: DatosSucursal) {
+  return {
+    street_name: s.calle,
+    street_number: s.numero,
+    city_name: s.ciudad,
+    state_name: s.provincia,
+    latitude: s.latitud,
+    longitude: s.longitud,
+    reference: "Entrada",
   }
 }
 
@@ -290,21 +369,37 @@ export function clienteMP(token: string, f: typeof fetch = fetch): ClienteMP {
         {
           name: s.nombre,
           external_id: s.externalId,
-          location: {
-            street_name: s.calle,
-            street_number: s.numero,
-            city_name: s.ciudad,
-            state_name: s.provincia,
-            latitude: s.latitud,
-            longitude: s.longitud,
-            reference: "Entrada",
-          },
+          location: cuerpoUbicacion(s),
         },
         crypto.randomUUID(),
       )
       const creada = sucursal(d)
       if (!creada) throw new ErrorMP(502, "sucursal_invalida")
       return creada
+    },
+    // PUT /users/{id}/stores/{store_id}: nombre y direccion. No manda
+    // external_id: el codigo de la sucursal (y de sus cajas) no cambia.
+    editarSucursal: async (userId, sucursalId, s) => {
+      if (!/^\d{1,20}$/.test(userId) || !/^\d{1,20}$/.test(sucursalId)) throw new ErrorMP(400, "datos_invalidos")
+      const d = await pedir("PUT", `/users/${userId}/stores/${sucursalId}`, {
+        name: s.nombre,
+        location: cuerpoUbicacion(s),
+      })
+      // Si la respuesta no trae la sucursal, se arma con lo enviado.
+      return sucursal(d) ?? {
+        id: sucursalId,
+        externalId: null,
+        nombre: s.nombre,
+        direccion: `${s.calle} ${s.numero}, ${s.ciudad}, ${s.provincia}`,
+        lugar: {
+          calle: s.calle,
+          numero: s.numero,
+          ciudad: s.ciudad,
+          provincia: s.provincia,
+          latitud: s.latitud,
+          longitud: s.longitud,
+        },
+      }
     },
     // POST /v2/pos con modo "pdv" (QR dinamico por orden). Con el codigo de la
     // sucursal si tiene (como el asistente), si no con su id.
@@ -318,5 +413,6 @@ export function clienteMP(token: string, f: typeof fetch = fetch): ClienteMP {
         crypto.randomUUID(),
       )
     },
+    ciudades: (provincia) => ciudadesDeProvincia(provincia, f),
   }
 }

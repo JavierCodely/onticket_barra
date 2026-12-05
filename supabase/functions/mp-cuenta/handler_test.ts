@@ -22,6 +22,7 @@ function armar(
     desconectar: () => Promise.resolve(true),
     tokenDelClub: () => Promise.resolve(TOKEN),
     caja: () => Promise.resolve(null),
+    codigoDeOtraCaja: () => Promise.resolve(false),
     urlWebhook: (club) => `https://x.supabase.co/functions/v1/mp-webhook?club=${club}`,
   }
   return { h: crearHandler(deps), instaladas }
@@ -100,6 +101,7 @@ Deno.test("encargado: no conecta ni desconecta (403, no llama a Mercado Pago ni 
     desconectar: () => (desconexiones++, Promise.resolve(true)),
     tokenDelClub: () => Promise.resolve(TOKEN),
     caja: () => Promise.resolve(null),
+    codigoDeOtraCaja: () => Promise.resolve(false),
     urlWebhook: () => "x",
   })
   const conectar = await pedir(h, { club_id: CLUB, accion: "conectar", access_token: TOKEN, webhook_secret: SECRETO })
@@ -115,8 +117,8 @@ Deno.test("encargado: no conecta ni desconecta (403, no llama a Mercado Pago ni 
 // ---------------------------------------------------------------------
 const CAJA = "e0000000-0000-0000-0000-0000000000c1"
 const COD_CLUB = "OTC" + "0".repeat(30) + "A"
-// Codigo de la caja: su nombre (letras y numeros) + "OT" + 8 del uuid.
-const COD_CAJA = "BARRAVIPCAJA1OTE0000000"
+// Codigo de la caja: nombre del club + nombre de la caja (letras y numeros).
+const COD_CAJA = "CLUBCENTROBARRAVIPCAJA1"
 const LOCAL = {
   nombre: "Club A",
   calle: "Av. Siempre Viva",
@@ -134,10 +136,16 @@ type Estado = {
   cajasCreadas: unknown[]
   error?: ErrorMP
   token?: string | null
+  // Codigos de Mercado Pago que ya tienen guardados otras cajas.
+  usados?: string[]
+  editadas?: unknown[]
+  // Ciudades de la provincia (lista publica de Mercado Libre).
+  ciudades?: string[]
+  provinciasPedidas?: string[]
 }
 
 function armarLocal(e: Partial<Estado> = {}, actor: Actor = { tipo: "user", id: "u4" }) {
-  const est: Estado = { sucursales: [], cajas: [], creadas: [], cajasCreadas: [], ...e }
+  const est: Estado = { sucursales: [], cajas: [], creadas: [], cajasCreadas: [], usados: [], editadas: [], provinciasPedidas: [], ...e }
   const cliente = {
     cuenta: () => Promise.resolve({ id: "123456", nickname: "CLUBA", siteId: "MLA", esPrueba: false }),
     cajaExiste: (id: string) => Promise.resolve(est.cajas.includes(id)),
@@ -149,6 +157,21 @@ function armarLocal(e: Partial<Estado> = {}, actor: Actor = { tipo: "user", id: 
       if (est.error) return Promise.reject(est.error)
       est.creadas.push(d)
       return Promise.resolve({ id: "900", externalId: d.externalId, nombre: d.nombre, direccion: "Av. Siempre Viva 742" })
+    },
+    editarSucursal: (uid: string, id: string, d: DatosSucursal) => {
+      if (est.error) return Promise.reject(est.error)
+      est.editadas!.push({ uid, id, d })
+      return Promise.resolve({
+        id,
+        externalId: d.externalId,
+        nombre: d.nombre,
+        direccion: `${d.calle} ${d.numero}`,
+        lugar: { calle: d.calle, numero: d.numero, ciudad: d.ciudad, provincia: d.provincia, latitud: d.latitud, longitud: d.longitud },
+      })
+    },
+    ciudades: (p: string) => {
+      est.provinciasPedidas!.push(p)
+      return Promise.resolve(est.ciudades ?? [])
     },
     crearCaja: (d: unknown) => {
       if (est.error) return Promise.reject(est.error)
@@ -163,7 +186,12 @@ function armarLocal(e: Partial<Estado> = {}, actor: Actor = { tipo: "user", id: 
     instalar: () => Promise.resolve("x"),
     desconectar: () => Promise.resolve(true),
     tokenDelClub: () => Promise.resolve(est.token === undefined ? TOKEN : est.token),
-    caja: (club, id) => Promise.resolve(club === CLUB && id === CAJA ? { id: CAJA, nombre: "Barra VIP Caja 1" } : null),
+    caja: (club, id) =>
+      Promise.resolve(club === CLUB && id === CAJA ? { id: CAJA, nombre: "Barra VIP Caja 1", club: "Club Centro" } : null),
+    codigoDeOtraCaja: (codigo, cajaId) => {
+      assertEquals(cajaId, CAJA)
+      return Promise.resolve(est.usados!.includes(codigo))
+    },
     urlWebhook: () => "x",
   })
   return { h, est }
@@ -173,16 +201,18 @@ Deno.test("codigos fijos de Mercado Pago: OT + uuid sin guiones, de 34 letras y 
   assertEquals(codigoMp(CLUB), COD_CLUB)
 })
 
-Deno.test("codigo de la caja en Mercado Pago: empieza con su nombre, para reconocerla", () => {
-  assertEquals(codigoCajaMp("Barra VIP Caja 1", CAJA), COD_CAJA)
-  assertEquals(codigoCajaMp("Caja 2", "8c4de734-05e6-45a1-b41f-f7a29f43d9a5"), "CAJA2OT8C4DE734")
+Deno.test("codigo de la caja en Mercado Pago: nombre del club + nombre de la caja, sin nada al azar", () => {
+  assertEquals(codigoCajaMp("Club Centro", "Barra VIP Caja 1"), COD_CAJA)
+  assertEquals(codigoCajaMp("Club Centro", "Caja 2"), "CLUBCENTROCAJA2")
+  // Si ese codigo ya lo tiene otra caja, se le suma un numero.
+  assertEquals(codigoCajaMp("Club Centro", "Caja 2", 2), "CLUBCENTROCAJA22")
   // Tildes, enie y simbolos fuera; minusculas a mayusculas.
-  assertEquals(codigoCajaMp("Cañón Ñandú #3", CAJA), "CANONNANDU3OTE0000000")
-  // Sin letras ni numeros: CAJA.
-  assertEquals(codigoCajaMp("¡¡--!!", CAJA), "CAJAOTE0000000")
-  // Nombre largo: se corta a 24 y el codigo no pasa de 40.
-  const largo = codigoCajaMp("Barra principal del primer piso al fondo a la derecha", CAJA)
-  assertEquals(largo, "BARRAPRINCIPALDELPRIMERPOTE0000000")
+  assertEquals(codigoCajaMp("Peña Ñandú", "Cañón #3"), "PENANANDUCANON3")
+  // Sin letras ni numeros: CLUB / CAJA.
+  assertEquals(codigoCajaMp("¡¡--!!", "¿?"), "CLUBCAJA")
+  // Nombres largos: 18 de cada uno y el codigo no pasa de 40 (ni con numero).
+  const largo = codigoCajaMp("Discoteca Gran Palacio del Rio", "Barra principal del primer piso", 50)
+  assertEquals(largo, "DISCOTECAGRANPALACBARRAPRINCIPALDELP50")
   assertEquals(/^[A-Za-z0-9]{1,40}$/.test(largo), true)
 })
 
@@ -216,7 +246,7 @@ Deno.test("sucursales: lista la cuenta y dice cual se usa; sin cuenta 422; club 
   const { h } = armarLocal({ sucursales: [{ id: "1", externalId: "X", nombre: "Otra", direccion: null }, delClub] })
   const r = await (await pedir(h, { club_id: CLUB, accion: "sucursales" })).json()
   assertEquals(r.usada, "2")
-  assertEquals(r.sucursales[1], { id: "2", nombre: "Club A", direccion: "Av. 1", del_club: true })
+  assertEquals(r.sucursales[1], { id: "2", nombre: "Club A", direccion: "Av. 1", del_club: true, lugar: null })
   assertEquals(r.sucursales[0].del_club, false)
   assertEquals((await pedir(armarLocal({ token: null }).h, { club_id: CLUB, accion: "sucursales" })).status, 422)
   const ajeno = await pedir(h, { club_id: "c0000000-0000-0000-0000-00000000000b", accion: "sucursales" })
@@ -299,4 +329,77 @@ Deno.test("crear caja: la unica sucursal de la cuenta (creada con el asistente) 
   const { h, est } = armarLocal({ sucursales: [unica] }, { tipo: "platform_admin", id: "a1" })
   assertEquals((await pedir(h, { club_id: CLUB, accion: "crear_caja", cash_register_id: CAJA })).status, 200)
   assertEquals((est.cajasCreadas[0] as { sucursal: unknown }).sucursal, unica)
+})
+
+Deno.test("crear caja: si el codigo ya lo tiene otra caja, usa el siguiente con numero", async () => {
+  const delClub = { id: "2", externalId: COD_CLUB, nombre: "Club A", direccion: null }
+  const { h, est } = armarLocal({ sucursales: [delClub], usados: [COD_CAJA, COD_CAJA + "2"] })
+  const r = await (await pedir(h, { club_id: CLUB, accion: "crear_caja", cash_register_id: CAJA })).json()
+  assertEquals([r.external_pos_id, r.ya_existia], [COD_CAJA + "3", false])
+  assertEquals((est.cajasCreadas[0] as { externalId: string }).externalId, COD_CAJA + "3")
+})
+
+Deno.test("crear caja: una caja de Mercado Pago que existe con el codigo de otra caja no se toma como propia", async () => {
+  const delClub = { id: "2", externalId: COD_CLUB, nombre: "Club A", direccion: null }
+  const { h, est } = armarLocal({ sucursales: [delClub], cajas: [COD_CAJA], usados: [COD_CAJA] })
+  const r = await (await pedir(h, { club_id: CLUB, accion: "crear_caja", cash_register_id: CAJA })).json()
+  assertEquals([r.external_pos_id, r.ya_existia, est.cajasCreadas.length], [COD_CAJA + "2", false, 1])
+})
+
+Deno.test("editar sucursal: corrige la que se usa con los datos nuevos, sin cambiar su codigo", async () => {
+  const delClub = { id: "2", externalId: COD_CLUB, nombre: "Club A", direccion: "Mal 1" }
+  const { h, est } = armarLocal({ sucursales: [{ id: "1", externalId: "X", nombre: "Otra", direccion: null }, delClub] })
+  const res = await pedir(h, { club_id: CLUB, accion: "editar_sucursal", ...LOCAL })
+  assertEquals(res.status, 200)
+  const r = await res.json()
+  assertEquals([r.sucursal.id, r.sucursal.del_club, r.sucursal.lugar.latitud], ["2", true, -26.021917])
+  assertEquals(est.editadas!.length, 1)
+  const e = est.editadas![0] as { uid: string; id: string; d: DatosSucursal }
+  assertEquals([e.uid, e.id, e.d.ciudad, e.d.longitud], ["123456", "2", "Iguazú", -54.606702])
+  assertEquals(est.creadas.length, 0)
+})
+
+Deno.test("editar sucursal: sin local 422, datos invalidos 400, ciudad rechazada 422 con opciones, club ajeno 403", async () => {
+  const sin = await pedir(armarLocal().h, { club_id: CLUB, accion: "editar_sucursal", ...LOCAL })
+  assertEquals([sin.status, (await sin.json()).code], [422, "sin_sucursal"])
+  const delClub = { id: "2", externalId: COD_CLUB, nombre: "Club A", direccion: null }
+  const malo = armarLocal({ sucursales: [delClub] })
+  const r400 = await pedir(malo.h, { club_id: CLUB, accion: "editar_sucursal", ...LOCAL, latitud: -54.6, longitud: -26 })
+  assertEquals([r400.status, (await r400.json()).campo, malo.est.editadas!.length], [400, "ubicacion", 0])
+  const mensaje = "location.city_name was invalid, the valid values are: [Eldorado, Iguazú]"
+  const rechazada = armarLocal({ sucursales: [delClub], error: new ErrorMP(400, "invalid_location", mensaje) })
+  const r422 = await pedir(rechazada.h, { club_id: CLUB, accion: "editar_sucursal", ...LOCAL })
+  const c = await r422.json()
+  assertEquals([r422.status, c.campo, c.opciones], [422, "ciudad", ["Eldorado", "Iguazú"]])
+  assertEquals(c.error.startsWith("Mercado Pago no aceptó los datos del local."), true)
+  const ajeno = await pedir(malo.h, { club_id: "c0000000-0000-0000-0000-00000000000b", accion: "editar_sucursal", ...LOCAL })
+  assertEquals(ajeno.status, 403)
+})
+
+Deno.test("ciudad rechazada sin la lista: se ofrecen las de la provincia (Puerto Esperanza -> Iguazu)", async () => {
+  const delClub = { id: "2", externalId: COD_CLUB, nombre: "Club A", direccion: null }
+  const ciudades = ["Eldorado", "Iguazú", "Posadas"]
+  for (const accion of ["crear_sucursal", "editar_sucursal"]) {
+    const { h, est } = armarLocal({
+      sucursales: accion === "editar_sucursal" ? [delClub] : [],
+      error: new ErrorMP(400, "invalid_location", "location.city_name was invalid."),
+      ciudades,
+    })
+    const res = await pedir(h, { club_id: CLUB, accion, ...LOCAL, ciudad: "Puerto Esperanza" })
+    const r = await res.json()
+    assertEquals([res.status, r.campo, r.opciones], [422, "ciudad", ciudades])
+    assertEquals(est.provinciasPedidas, ["Misiones"])
+    assertEquals(/Elegí de la lista/.test(r.error), true)
+  }
+  // Si Mercado Pago ya manda la lista, no se busca otra.
+  const conLista = armarLocal({
+    error: new ErrorMP(400, "invalid_location", "location.city_name was invalid, the valid values are: [Iguazú]"),
+    ciudades,
+  })
+  const r2 = await (await pedir(conLista.h, { club_id: CLUB, accion: "crear_sucursal", ...LOCAL })).json()
+  assertEquals([r2.opciones, conLista.est.provinciasPedidas], [["Iguazú"], []])
+  // Sin lista en ningun lado: sin opciones ni ayuda de mas.
+  const sinLista = armarLocal({ error: new ErrorMP(400, "invalid_location", "location.city_name was invalid.") })
+  const r3 = await (await pedir(sinLista.h, { club_id: CLUB, accion: "crear_sucursal", ...LOCAL })).json()
+  assertEquals([r3.campo, r3.opciones, /Elegí de la lista/.test(r3.error)], ["ciudad", [], false])
 })

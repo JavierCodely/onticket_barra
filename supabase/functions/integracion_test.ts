@@ -490,7 +490,16 @@ Deno.test({
         )
         assertEquals(enTablas, 0)
 
-        const olga = await cajaOnline.cajeroDe(base, OLGA_AUTH)
+        // mp-cuenta crear_caja: la caja trae el nombre del club (para el codigo
+        // de Mercado Pago) y se sabe si otra caja ya guardo un codigo.
+        const [{ name: nombreClub }] = await sql("SELECT name FROM public.clubs WHERE id = $1", [CLUB])
+        assertEquals(await mpCuenta.cajaDelClub(base, CLUB, CAJA2), { id: CAJA2, nombre: "Caja 2", club: nombreClub })
+        assertEquals(await mpCuenta.cajaDelClub(base, "c0000000-0000-0000-0000-00000000000b", CAJA2), null)
+        assertEquals(await mpCuenta.codigoDeOtraCaja(base, "CAJA2", CAJA1), true)
+        assertEquals(await mpCuenta.codigoDeOtraCaja(base, "CAJA2", CAJA2), false)
+        assertEquals(await mpCuenta.codigoDeOtraCaja(base, "NADIE", CAJA1), false)
+
+        const olga =await cajaOnline.cajeroDe(base, OLGA_AUTH)
         assertEquals([olga?.caja, olga?.posMp], ["Caja 2", "CAJA2"])
         assertEquals(await cajaOnline.cajeroDe(base, "aaaaaaaa-0000-0000-0000-0000000000a1"), null)
         // Promociones: una en todas las barras (vale) y una solo en otra barra (no vale)

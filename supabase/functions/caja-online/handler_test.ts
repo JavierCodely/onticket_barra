@@ -81,6 +81,8 @@ function armar(
     cajaExiste: () => Promise.resolve(true),
     sucursales: () => Promise.reject(new Error("no")),
     crearSucursal: () => Promise.reject(new Error("no")),
+    editarSucursal: () => Promise.reject(new Error("no")),
+    ciudades: () => Promise.resolve([]),
     crearCaja: () => Promise.reject(new Error("no")),
     ...opciones.mp,
   }

@@ -58,14 +58,28 @@ export async function cajaDelClub(
   base: Base,
   clubId: string,
   cajaId: string,
-): Promise<{ id: string; nombre: string } | null> {
+): Promise<{ id: string; nombre: string; club: string } | null> {
   const f = await base.transaccion((tx) =>
     tx.consulta(
-      `SELECT id, name
-         FROM public.cash_registers
-        WHERE id = $1 AND club_id = $2 AND active AND deleted_at IS NULL`,
+      `SELECT r.id, r.name, c.name AS club
+         FROM public.cash_registers r
+         JOIN public.clubs c ON c.id = r.club_id
+        WHERE r.id = $1 AND r.club_id = $2 AND r.active AND r.deleted_at IS NULL`,
       [cajaId, clubId],
     )
   )
-  return f.length ? { id: String(f[0].id), nombre: String(f[0].name) } : null
+  return f.length ? { id: String(f[0].id), nombre: String(f[0].name), club: String(f[0].club) } : null
+}
+
+// El codigo de Mercado Pago ya lo tiene guardado otra caja (de cualquier club,
+// tambien dada de baja): asi dos cajas nunca comparten la caja de Mercado
+// Pago aunque sus nombres se escriban igual. Solo devuelve si/no.
+export async function codigoDeOtraCaja(base: Base, codigo: string, cajaId: string): Promise<boolean> {
+  const f = await base.transaccion((tx) =>
+    tx.consulta(
+      `SELECT 1 FROM public.cash_registers WHERE mp_external_pos_id = $1 AND id <> $2 LIMIT 1`,
+      [codigo, cajaId],
+    )
+  )
+  return f.length > 0
 }

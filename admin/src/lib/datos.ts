@@ -1635,7 +1635,23 @@ export async function verificarCajaMp(client: SupabaseClient, clubId: string, ex
 // Sucursal y cajas de Mercado Pago desde el panel (mp-cuenta: sucursales,
 // crear_sucursal, crear_caja), sin abrir una terminal. No se guarda en cache:
 // lo que hay en Mercado Pago puede cambiar fuera de Onticket.
-export type SucursalMp = { id: string; nombre: string; direccion: string | null; del_club: boolean }
+// lugar: los datos sueltos de la direccion (si Mercado Pago los manda), para
+// abrir el formulario de Corregir con lo que hay.
+export type LugarMp = {
+  calle: string | null
+  numero: string | null
+  ciudad: string | null
+  provincia: string | null
+  latitud: number | null
+  longitud: number | null
+}
+export type SucursalMp = {
+  id: string
+  nombre: string
+  direccion: string | null
+  del_club: boolean
+  lugar?: LugarMp | null
+}
 export type LocalMp = {
   nombre: string
   calle: string
@@ -1696,6 +1712,16 @@ export async function crearSucursalMp(client: SupabaseClient, clubId: string, lo
     body: { club_id: clubId, accion: "crear_sucursal", ...local },
   })
   if (error) throw await errorDeMpCuenta(error, "No se pudo crear el local en Mercado Pago.")
+  return (data as { sucursal: SucursalMp }).sucursal
+}
+
+// Corrige nombre, direccion y ubicacion del local que usan las cajas
+// (mp-cuenta: editar_sucursal). Su codigo y sus cajas no cambian.
+export async function editarSucursalMp(client: SupabaseClient, clubId: string, local: LocalMp): Promise<SucursalMp> {
+  const { data, error } = await client.functions.invoke("mp-cuenta", {
+    body: { club_id: clubId, accion: "editar_sucursal", ...local },
+  })
+  if (error) throw await errorDeMpCuenta(error, "No se pudo corregir el local en Mercado Pago.")
   return (data as { sucursal: SucursalMp }).sucursal
 }
 
