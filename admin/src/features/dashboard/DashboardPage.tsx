@@ -794,9 +794,10 @@ function SeccionKpis({
         <Vacio texto="Sin datos de esta noche." />
       ) : (
         <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4" data-testid="kpis">
-          {KPIS.map((def) => (
+          {KPIS.map((def, i) => (
             <TarjetaKpi
               key={def.campo}
+              destacado={i === 0}
               def={def}
               valor={kpis[def.campo]}
               altura={altura ? altura[def.campo] : null}
@@ -833,7 +834,9 @@ function TarjetaKpi({
   altura,
   final,
   fecha,
+  destacado = false,
 }: {
+  destacado?: boolean
   def: DefKpi
   valor: Kpis[keyof Kpis]
   altura: Kpis[keyof Kpis] | null
@@ -850,9 +853,16 @@ function TarjetaKpi({
   const bueno = diferencia ? (def.inverso ? diferencia.signo < 0 : diferencia.signo > 0) : false
   const malo = diferencia ? (def.inverso ? diferencia.signo > 0 : diferencia.signo < 0) : false
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-background/60 p-2.5 sm:p-3">
-      <p className="truncate text-xs text-muted-foreground">{def.titulo}</p>
-      <p className="truncate text-base font-semibold tabular-nums sm:text-lg" data-testid={`kpi-${def.campo}`}>
+    <div
+      className={
+        "flex min-w-0 flex-col gap-0.5 rounded-xl p-2.5 ring-1 sm:p-3.5 " +
+        (destacado
+          ? "bg-[linear-gradient(135deg,color-mix(in_oklch,var(--primary)_22%,transparent),color-mix(in_oklch,var(--primary)_6%,transparent))] ring-primary/35"
+          : "bg-foreground/[0.025] ring-foreground/[0.07]")
+      }
+    >
+      <p className={"truncate text-xs " + (destacado ? "font-medium text-primary" : "text-muted-foreground")}>{def.titulo}</p>
+      <p className="numero-display truncate text-lg font-semibold sm:text-2xl" data-testid={`kpi-${def.campo}`}>
         {textoValor(def.tipo, valor)}
       </p>
       {def.ayuda && <p className="truncate text-[11px] text-muted-foreground">{def.ayuda}</p>}

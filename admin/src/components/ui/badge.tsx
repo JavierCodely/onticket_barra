@@ -8,7 +8,9 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
+        default: "bg-primary/15 text-primary ring-1 ring-primary/25 ring-inset [a]:hover:bg-primary/25",
+        // Estado correcto (retirado, pagado): verde de estado, no el color del club
+        success: "bg-success/15 text-success ring-1 ring-success/25 ring-inset [a]:hover:bg-success/25",
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:

@@ -46,6 +46,7 @@ Pegá cada archivo **completo** en Supabase → **SQL Editor** → **Run**, uno 
 | 36 | `36_numeracion_y_fecha_de_metodo.sql` | Numero `OL-` de la Caja online por club (reemplaza `private.online_sale_create`) y `tax_payment_methods.created_at`: `v_rrpp_issues` no marca `missing_taxes` en ventas anteriores a sumar el metodo al impuesto |
 | 90 | `90_datos_demo.sql` | **Opcional.** Club demo con productos, stock, impuestos y usuarios de posnet |
 | 91 | `91_primer_administrador.sql` | **Una vez por proyecto.** Hace administrador de plataforma a un usuario de Authentication (email en `<<< CAMBIAR`, o desde la terminal: `NUEVO_PROYECTO.md`, paso 5). Se puede repetir |
+| 92 | `92_borrar_clubs_de_administrador.sql` | **Destructivo.** Borra todos los clubs de un administrador (o uno, por slug) con todos sus datos (ventas, stock, noches, cajas, barras, productos, personal, Mercado Pago, llaves del QR, auditoría), sus secretos de Vault y los usuarios de Authentication de su personal. **Conserva al administrador** y los clubs de los demás. **SQL Editor:** cambiar el email en la línea `<<< CAMBIAR EMAIL` y Run (ensayo: muestra qué borraría); para borrar, cambiar `'NO'` por `'BORRAR'` en `<<< CAMBIAR A BORRAR` y Run otra vez. También desde la terminal con `supabase/borrar_clubs.ps1` (`NUEVO_PROYECTO.md`, "Volver a empezar los clubs de un administrador") |
 | 99 | `99_reset_desarrollo.sql` | **Destructivo.** Borra todo. Solo desarrollo |
 
 Los cambios futuros van en archivos nuevos numerados del 10 al 89.

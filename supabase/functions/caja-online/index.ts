@@ -12,6 +12,29 @@ const auth = createClient(variable("SUPABASE_URL"), claveSupabase("SUPABASE_SECR
   auth: { persistSession: false, autoRefreshToken: false },
 })
 
+// Access Token por club en memoria 60 s: cada cobro lo pide (a la vez que
+// crea el cobro) y asi no descifra Vault en cada venta. Solo se guarda un
+// token encontrado: recien conectada la cuenta, se ve al instante. Reemplazar
+// o desconectar la cuenta tarda como mucho 60 s en verse aca; una orden de
+// la cuenta vieja no se aplica (regla 57: la cuenta tiene que coincidir).
+const CACHE_MS = 60_000
+const CACHE_MAX = 500
+const tokens = new Map<string, { hasta: number; token: string }>()
+
+async function tokenDelClub(clubId: string): Promise<string | null> {
+  const ahora = Date.now()
+  const guardado = tokens.get(clubId)
+  if (guardado && guardado.hasta > ahora) return guardado.token
+  const token = (await sql.credenciales(base, clubId))?.token ?? null
+  if (token) {
+    if (tokens.size >= CACHE_MAX) tokens.clear()
+    tokens.set(clubId, { hasta: ahora + CACHE_MS, token })
+  } else {
+    tokens.delete(clubId)
+  }
+  return token
+}
+
 Deno.serve(
   crearHandler({
     usuarioDelToken: async (token) => {
@@ -27,7 +50,7 @@ Deno.serve(
     aplicarOrden: (clubId, orden) => sql.aplicarOrden(base, clubId, orden),
     cancelarCobro: (c, id) => sql.cancelarCobro(base, c, id),
     cobros: (c) => sql.cobrosDeLaNoche(base, c),
-    tokenMP: async (clubId) => (await sql.credenciales(base, clubId))?.token ?? null,
+    tokenMP: tokenDelClub,
     mp: (token) => clienteMP(token),
     origen: Deno.env.get("PANEL_ORIGIN"),
   }),

@@ -543,7 +543,16 @@ Deno.test({
         const ID = "e0000000-0000-0000-0000-0000000000a1"
         const c = await cajaOnline.crearCobro(base, olga!, ID, [{ product_id: HEINEKEN, quantity: 2 }], "2000")
         assertEquals([c.estado, Number(c.efectivo), Number(c.mercadopago)], ["pending", 2000, 10000])
-        await cajaOnline.adjuntarOrden(base, olga!, ID, "ORDINT1", "000201QR")
+        // Crear y leer van juntos en una transaccion: si la base rechaza el
+        // cobro (ya hay uno pendiente), sale SU error (23514 con el mensaje),
+        // no el de la lectura que venia atras en la transaccion abortada.
+        const otro = await cajaOnline
+          .crearCobro(base, olga!, "e0000000-0000-0000-0000-0000000000a9", [{ product_id: HEINEKEN, quantity: 1 }], "6000")
+          .then(() => null, (e) => e as { code?: string; message?: string })
+        assertEquals(otro?.code, "23514")
+        assertEquals(/cobro pendiente/.test(otro?.message ?? ""), true, otro?.message)
+        const conOrden = await cajaOnline.adjuntarOrden(base, olga!, ID, "ORDINT1", "000201QR")
+        assertEquals([conOrden.orden, conOrden.qr], ["ORDINT1", "000201QR"], "devuelve el cobro ya con la orden")
 
         const orden: OrdenMP = {
           id: "ORDINT1", status: "processed", statusDetail: "accredited", externalReference: ID, totalAmount: "10000.00",
@@ -602,6 +611,7 @@ Deno.test({
         const IDF = "e0000000-0000-0000-0000-0000000000a2"
         const cf = await cajaOnline.crearCobro(base, rita!, IDF, [{ product_id: HEINEKEN, quantity: 1 }], "0", free)
         assertEquals([cf.estado, Number(cf.total), cf.rrpp, cf.orden], ["approved", 0, "free", null])
+        assertEquals(/^OL-\d{6}$/.test(cf.ticket ?? ""), true, `numero de la venta en la misma respuesta: ${cf.ticket}`)
         const [vf] = await sql("SELECT is_rrpp, rrpp_free_cost::text AS costo FROM public.v_sales_list WHERE id = $1", [IDF])
         assertEquals([vf.is_rrpp, Number(vf.costo) > 0], [true, true])
       })

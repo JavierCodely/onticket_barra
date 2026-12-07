@@ -76,11 +76,11 @@ describe("theme-config", () => {
     expect(temaInicial()).toBe("light")
   })
 
-  it("temaInicial sigue al sistema cuando no hay preferencia guardada", () => {
+  it("temaInicial es oscuro cuando no hay preferencia guardada, aunque el sistema este en claro", () => {
     simularSistema(true)
     expect(temaInicial()).toBe("dark")
     simularSistema(false)
-    expect(temaInicial()).toBe("light")
+    expect(temaInicial()).toBe("dark")
   })
 
   it("aplicarTema pone o quita la clase dark y el colorScheme", () => {

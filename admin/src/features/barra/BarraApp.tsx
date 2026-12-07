@@ -221,7 +221,7 @@ export function BarraApp({
     (resultado.tipo === "retirado" || (resultado.tipo === "ya_retirado" && resultado.ventaConocida))
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col bg-background text-foreground sm:border-x">
+    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col fondo-noche text-foreground sm:border-x">
       <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
         <div className="min-w-0">
           <p className="truncate font-semibold tracking-tight">Onticket · {nombreBarra ?? "Barra"}</p>

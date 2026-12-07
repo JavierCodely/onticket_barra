@@ -4,25 +4,22 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#7c3aed" />
+    <meta name="theme-color" content="#0b0a12" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Onticket - Administración</title>
     <script>
-      // Aplica el tema antes de pintar la pagina, para no mostrar un destello
-      // claro cuando el usuario eligio oscuro. La clave debe coincidir con
-      // CLAVE_TEMA en src/features/theme/theme-config.ts.
+      // Aplica el tema antes de pintar la pagina, para no mostrar un destello.
+      // Oscuro salvo que la persona haya elegido claro. La clave debe
+      // coincidir con CLAVE_TEMA en src/features/theme/theme-config.ts.
       (function () {
+        var oscuro = true;
         try {
-          var guardado = localStorage.getItem("onticket-theme");
-          var oscuro =
-            guardado === "dark" ||
-            (guardado !== "light" &&
-              window.matchMedia("(prefers-color-scheme: dark)").matches);
-          document.documentElement.classList.toggle("dark", oscuro);
-          document.documentElement.style.colorScheme = oscuro ? "dark" : "light";
+          oscuro = localStorage.getItem("onticket-theme") !== "light";
         } catch (e) {
-          // Sin acceso a localStorage o matchMedia: queda el tema claro.
+          // Sin acceso a localStorage: queda oscuro.
         }
+        document.documentElement.classList.toggle("dark", oscuro);
+        document.documentElement.style.colorScheme = oscuro ? "dark" : "light";
       })();
     </script>
   </head>

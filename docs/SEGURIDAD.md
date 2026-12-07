@@ -168,6 +168,8 @@ npx supabase logout
 - Si `password_hibp_enabled` da error, es porque esa protección depende del plan de Supabase. Repetí el `Patch` sin esa línea y anotalo acá.
 - Los `rate_limit_*` que muestra el primer `Invoke-RestMethod` son los límites de Auth: anotá sus valores en T3.
 
+**Script destructivo `supabase/borrar_clubs.ps1`** (archivo `92`, desde el 2026-12-05): borra todos los clubs de un administrador con sus ventas, su auditoría, sus secretos de Vault y los usuarios de Authentication de su personal. Necesita la contraseña de la base (`$env:DBURL`, la de `postgres`), así que solo lo puede correr quien ya tiene acceso total. Sin `-Confirmar` es un ensayo; con `-Confirmar` pide escribir `BORRAR`. Apaga los triggers de solo agregar solo dentro de su transacción (la prueba `270` verifica que queden como estaban). En producción: solo con un backup reciente, y borrar `$env:DBURL` al terminar.
+
 ## 4. Para producción (decidido el 2026-11-18: se hacen antes de salir a producción)
 
 ### P2. Anti-bots (captcha)

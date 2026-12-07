@@ -505,7 +505,7 @@ function ResumenNoche({
           <Card key={t.titulo}>
             <CardHeader className="pb-2">
               <CardDescription>{t.titulo}</CardDescription>
-              <CardTitle className="text-2xl tabular-nums" aria-label={`${t.titulo}: ${formatearMonto(t.valor)}`}>
+              <CardTitle className="numero-display text-2xl sm:text-[1.75rem]" aria-label={`${t.titulo}: ${formatearMonto(t.valor)}`}>
                 {formatearMonto(t.valor)}
               </CardTitle>
             </CardHeader>
@@ -692,7 +692,7 @@ function ListaVentas({
         </span>
       </div>
       <LeyendaTipos ventas={ventas} />
-      <div className="hidden grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] gap-2 px-3 text-xs font-medium text-muted-foreground md:grid">
+      <div className="hidden grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] gap-2 px-3 text-xs font-medium text-muted-foreground lg:grid">
         <span>Hora</span>
         <span>Ticket</span>
         <span>Cajero/a</span>
@@ -713,32 +713,32 @@ function ListaVentas({
               aria-label={`Venta ${v.ticket_number}`}
               data-tipo={tipoDeVenta(v)}
               className={cn(
-                "grid min-h-11 w-full grid-cols-[1fr_auto] gap-x-2 gap-y-1 border-l-4 px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none md:grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] md:items-center",
+                "grid min-h-11 w-full grid-cols-[1fr_auto] gap-x-2 gap-y-1 border-l-4 px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none lg:grid-cols-[5rem_6rem_1fr_7rem_1fr_7rem_6rem] lg:items-center",
                 COLOR_TIPO[tipoDeVenta(v)].borde,
               )}
             >
-              <span className="text-muted-foreground tabular-nums md:order-none">
+              <span className="text-muted-foreground tabular-nums lg:order-none">
                 {formatearHora(v.created_at_device)}
               </span>
-              <span className="text-right font-semibold tabular-nums md:hidden">
+              <span className="text-right font-semibold tabular-nums lg:hidden">
                 {formatearMonto(v.total)}
                 <CostoFree venta={v} />
               </span>
               <span className="font-medium">{v.ticket_number}</span>
-              <span className="hidden md:inline">{v.cashier_name}</span>
-              <span className="text-right md:text-left">
-                <span className="md:hidden">{v.cashier_name} · </span>
+              <span className="hidden lg:inline">{v.cashier_name}</span>
+              <span className="text-right lg:text-left">
+                <span className="lg:hidden">{v.cashier_name} · </span>
                 {v.cash_register_name}
               </span>
               <span className="flex flex-wrap items-center gap-1">
                 <MetodosVenta venta={v} etiquetaMetodo={etiquetaMetodo} />
               </span>
-              <span className="hidden text-right font-semibold tabular-nums md:inline">
+              <span className="hidden text-right font-semibold tabular-nums lg:inline">
                 {formatearMonto(v.total)}
                 <CostoFree venta={v} />
               </span>
-              <span className="flex flex-wrap items-center justify-end gap-1 md:justify-start">
-                <Badge variant={v.status === "delivered" ? "default" : "outline"}>{ESTADO_VENTA[v.status]}</Badge>
+              <span className="flex flex-wrap items-center justify-end gap-1 lg:justify-start">
+                <Badge variant={v.status === "delivered" ? "success" : "outline"}>{ESTADO_VENTA[v.status]}</Badge>
                 {v.is_rrpp && <Badge variant="secondary">RRPP</Badge>}
                 {v.outside_night && <Badge variant="destructive">Fuera de noche</Badge>}
               </span>
@@ -827,7 +827,7 @@ function DetalleVentaSheet({
             </SheetHeader>
             <div className="flex flex-col gap-5 px-4 pb-6">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={venta.status === "delivered" ? "default" : "outline"}>
+                <Badge variant={venta.status === "delivered" ? "success" : "outline"}>
                   {ESTADO_VENTA[venta.status]}
                 </Badge>
                 {venta.status === "delivered" && venta.delivered_at && (

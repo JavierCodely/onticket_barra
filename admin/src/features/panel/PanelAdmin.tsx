@@ -1,6 +1,7 @@
+import { Marca } from "@/components/layout/Marca"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { ArrowLeft, ChevronRight, LogOut, Ticket, UserRound } from "lucide-react"
+import { ArrowLeft, ChevronRight, LogOut, UserRound } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import {
   Sidebar,
@@ -177,17 +178,7 @@ export function PanelAdmin({ client, authUserId }: Props) {
     <SidebarProvider>
       <Sidebar variant="inset" collapsible="icon">
         <SidebarHeader>
-          <div className="flex items-center gap-2 px-1 py-1.5">
-            <span
-              aria-hidden
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-sm"
-            >
-              <Ticket className="size-4" />
-            </span>
-            <span className="truncate text-base font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
-              Onticket
-            </span>
-          </div>
+          <Marca className="px-1 py-1.5" />
           {club && <TarjetaClub club={club} nocheEnCurso={estadoNoche.noche !== null} />}
         </SidebarHeader>
         <SidebarContent>
@@ -230,7 +221,7 @@ export function PanelAdmin({ client, authUserId }: Props) {
       </Sidebar>
 
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/85 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/70 md:rounded-t-xl md:px-4">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/70 px-3 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55 md:rounded-t-2xl md:px-4">
           <div className="flex min-w-0 items-center gap-1.5">
             <SidebarTrigger className="size-11 md:size-8" aria-label="Abrir o cerrar el menú" />
             <span aria-hidden className="mx-1 hidden h-4 w-px bg-border sm:block" />
@@ -279,10 +270,10 @@ export function PanelAdmin({ client, authUserId }: Props) {
 // Club abierto: inicial, nombre y estado de la noche. En modo iconos solo la inicial.
 function TarjetaClub({ club, nocheEnCurso }: { club: Club; nocheEnCurso: boolean }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-sidebar-border bg-background/60 p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
+    <div className="flex items-center gap-2 rounded-xl border border-sidebar-border bg-sidebar-accent/40 p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
       <span
         aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sm font-semibold text-sidebar-accent-foreground"
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary/20 font-display text-sm font-bold text-sidebar-primary ring-1 ring-sidebar-primary/30"
       >
         {club.name.trim().charAt(0).toUpperCase()}
       </span>
@@ -293,7 +284,7 @@ function TarjetaClub({ club, nocheEnCurso }: { club: Club; nocheEnCurso: boolean
             aria-hidden
             className={
               nocheEnCurso
-                ? "size-2 rounded-full bg-success shadow-[0_0_0_3px] shadow-success/20"
+                ? "size-2 animate-pulse rounded-full bg-success shadow-[0_0_8px] shadow-success/60"
                 : "size-2 rounded-full bg-muted-foreground/40"
             }
           />

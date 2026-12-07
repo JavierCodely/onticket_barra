@@ -64,9 +64,36 @@ export function mensajePublico(e: unknown, codigo: string): string {
   return texto.slice(0, 300)
 }
 
+// "sub" del JWT SIN verificar: solo para adelantar la busqueda de la persona
+// mientras Supabase Auth verifica la sesion. Nunca decide nada por si solo.
+export function subSinVerificar(token: string): string | null {
+  const partes = token.split(".")
+  if (partes.length !== 3) return null
+  try {
+    const b64 = partes[1].replace(/-/g, "+").replace(/_/g, "/")
+    const datos = JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4))) as { sub?: unknown }
+    return typeof datos.sub === "string" && datos.sub ? datos.sub : null
+  } catch {
+    return null
+  }
+}
+
 export function crearHandler(deps: Dependencias) {
-  async function clienteDelClub(clubId: string): Promise<ClienteMP> {
-    const token = await deps.tokenMP(clubId)
+  // La sesion la verifica Supabase Auth (un pedido HTTP) y la persona sale de
+  // la base: se hacen a la vez con el "sub" del token. La persona se usa solo
+  // si Auth confirma ese mismo usuario; si no, se busca la que dice Auth.
+  async function cajeroDeLaSesion(token: string): Promise<Cajero | null> {
+    const sub = subSinVerificar(token)
+    const adelantado = sub ? deps.cajero(sub) : null
+    adelantado?.catch(() => {})
+    const authUserId = await deps.usuarioDelToken(token)
+    if (!authUserId) return null
+    if (adelantado && authUserId === sub) return await adelantado
+    return await deps.cajero(authUserId)
+  }
+
+  async function clienteDelClub(clubId: string, tokenAdelantado?: Promise<string | null>): Promise<ClienteMP> {
+    const token = await (tokenAdelantado ?? deps.tokenMP(clubId))
     if (!token) {
       throw new Respuesta(422, { error: "El club no tiene una cuenta de Mercado Pago conectada.", code: "sin_cuenta" })
     }
@@ -80,6 +107,11 @@ export function crearHandler(deps: Dependencias) {
     efectivo: string,
     rrpp: BeneficioRrpp | null,
   ): Promise<Cobro> {
+    // El token de Mercado Pago se pide a la vez que se crea el cobro (si el
+    // cobro tiene parte por QR no hay que esperarlo despues). Si no hace
+    // falta, se descarta.
+    const tokenAdelantado = deps.tokenMP(c.clubId)
+    tokenAdelantado.catch(() => {})
     const cobro = await deps.crearCobro(c, id, items, efectivo, rrpp)
     // Solo efectivo (ya aprobado), cerrado, o reintento con la orden ya creada.
     if (cobro.estado !== "pending" || cobro.orden) return cobro
@@ -90,7 +122,7 @@ export function crearHandler(deps: Dependencias) {
         code: "minimo_mercadopago",
       })
     }
-    const mp = await clienteDelClub(c.clubId)
+    const mp = await clienteDelClub(c.clubId, tokenAdelantado)
     let orden: OrdenMP
     try {
       orden = await mp.crearOrdenQR({
@@ -167,8 +199,7 @@ export function crearHandler(deps: Dependencias) {
     if (req.method !== "POST") return json({ error: "Metodo no permitido.", code: "metodo" }, 405, cors)
 
     const token = tokenBearer(req)
-    const authUserId = token ? await deps.usuarioDelToken(token) : null
-    const c = authUserId ? await deps.cajero(authUserId) : null
+    const c = token ? await cajeroDeLaSesion(token) : null
     if (!c) {
       return json(
         { error: "Sesión vencida, o no sos una Caja online activa con una caja asignada.", code: "sin_sesion" },

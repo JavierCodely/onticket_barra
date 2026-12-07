@@ -215,7 +215,7 @@ export default function App({
 
 function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground">
+    <div className="flex min-h-svh flex-col text-foreground">
       <TopBar />
       {children}
     </div>
@@ -247,7 +247,13 @@ function Contenido({ client, listo, onEntrarBarra }: ContenidoProps) {
   }
 
   return (
-    <main className="flex flex-1 items-center justify-center p-4">
+    <main className="flex flex-1 flex-col items-center justify-center gap-6 p-4 py-10">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+          La noche, <span className="text-primary">bajo control</span>
+        </h1>
+        <p className="max-w-xs text-sm text-muted-foreground">Barra, stock y caja de tu club en un solo lugar.</p>
+      </div>
       <LoginForm client={client} onEntrarBarra={onEntrarBarra} modoInicial={modoDeRuta(window.location.hash)} />
     </main>
   )

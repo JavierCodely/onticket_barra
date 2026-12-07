@@ -1,21 +1,27 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Tipografias empaquetadas con el panel (la CSP solo permite fuentes propias
+   y la PWA las guarda para usarlas sin conexion). */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/space-grotesk";
 
 /* Modo oscuro por clase: <html class="dark">. Lo aplica src/features/theme. */
 @custom-variant dark (&:is(.dark *));
 
 /* Tokens de tema (shadcn). Cada color se define una sola vez aca y se usa en
    el resto del panel como bg-card, text-muted-foreground, etc.
-   Marca: violeta (noche). Neutros con un leve tinte frio. */
+   Marca: violeta (noche). El oscuro es el tema por defecto: casi negro con
+   un tinte violeta, superficies que suben de a poco y el color del club como
+   luz (brillo del fondo, botones y foco). Neutros con un leve tinte frio. */
 :root {
   color-scheme: light;
-  --radius: 0.625rem;
-  --background: oklch(0.985 0.002 286);
-  --foreground: oklch(0.16 0.01 286);
+  --radius: 0.75rem;
+  --background: oklch(0.982 0.004 286);
+  --foreground: oklch(0.16 0.012 286);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.01 286);
+  --card-foreground: oklch(0.16 0.012 286);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.01 286);
+  --popover-foreground: oklch(0.16 0.012 286);
   --primary: oklch(0.52 0.22 288);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.955 0.01 286);
@@ -26,49 +32,55 @@
   --accent-foreground: oklch(0.35 0.15 288);
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(0.6 0.15 155);
-  --border: oklch(0.915 0.008 286);
-  --input: oklch(0.89 0.01 286);
+  --border: oklch(0.91 0.01 286);
+  --input: oklch(0.88 0.012 286);
   --ring: oklch(0.6 0.18 288);
+  /* Sombra de las superficies (tarjetas, modales) */
+  --elevacion: 0 1px 2px oklch(0.2 0.02 286 / 6%), 0 4px 16px -6px oklch(0.2 0.02 286 / 10%);
+  /* Intensidad del brillo del color del club en el fondo */
+  --brillo: 12%;
 
-  --sidebar: oklch(0.975 0.006 286);
+  --sidebar: oklch(0.97 0.007 286);
   --sidebar-foreground: oklch(0.25 0.02 286);
   --sidebar-primary: oklch(0.52 0.22 288);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.93 0.035 290);
   --sidebar-accent-foreground: oklch(0.36 0.17 288);
-  --sidebar-border: oklch(0.915 0.008 286);
+  --sidebar-border: oklch(0.91 0.01 286);
   --sidebar-ring: oklch(0.6 0.18 288);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.15 0.008 286);
-  --foreground: oklch(0.97 0.003 286);
-  --card: oklch(0.2 0.012 286);
-  --card-foreground: oklch(0.97 0.003 286);
-  --popover: oklch(0.22 0.014 286);
-  --popover-foreground: oklch(0.97 0.003 286);
+  --background: oklch(0.135 0.014 286);
+  --foreground: oklch(0.97 0.004 286);
+  --card: oklch(0.178 0.017 286);
+  --card-foreground: oklch(0.97 0.004 286);
+  --popover: oklch(0.2 0.02 286);
+  --popover-foreground: oklch(0.97 0.004 286);
   --primary: oklch(0.72 0.16 290);
   --primary-foreground: oklch(0.18 0.05 290);
-  --secondary: oklch(0.27 0.015 286);
-  --secondary-foreground: oklch(0.97 0.003 286);
-  --muted: oklch(0.25 0.012 286);
-  --muted-foreground: oklch(0.71 0.015 286);
+  --secondary: oklch(0.235 0.02 286);
+  --secondary-foreground: oklch(0.97 0.004 286);
+  --muted: oklch(0.215 0.016 286);
+  --muted-foreground: oklch(0.7 0.018 286);
   --accent: oklch(0.29 0.04 290);
   --accent-foreground: oklch(0.9 0.06 290);
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.72 0.15 155);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
+  --destructive: oklch(0.7 0.19 22);
+  --success: oklch(0.75 0.16 155);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 13%);
   --ring: oklch(0.65 0.14 290);
+  --elevacion: inset 0 1px 0 oklch(1 0 0 / 4%), 0 1px 2px oklch(0 0 0 / 40%), 0 12px 32px -12px oklch(0 0 0 / 60%);
+  --brillo: 30%;
 
-  --sidebar: oklch(0.12 0.008 286);
-  --sidebar-foreground: oklch(0.9 0.008 286);
+  --sidebar: oklch(0.115 0.013 286);
+  --sidebar-foreground: oklch(0.86 0.01 286);
   --sidebar-primary: oklch(0.72 0.16 290);
   --sidebar-primary-foreground: oklch(0.18 0.05 290);
   --sidebar-accent: oklch(0.25 0.045 290);
   --sidebar-accent-foreground: oklch(0.93 0.05 290);
-  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-border: oklch(1 0 0 / 7%);
   --sidebar-ring: oklch(0.65 0.14 290);
 }
 
@@ -378,6 +390,9 @@
 }
 
 @theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --shadow-elevacion: var(--elevacion);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -420,16 +435,92 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Fondo de noche (ver la utilidad fondo-noche) */
   body {
     background-color: var(--background);
+    background-image: var(--fondo-noche);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
     color: var(--foreground);
-    font-feature-settings: "cv11", "ss01";
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Titulos con la tipografia de display */
+  h1,
+  h2,
+  h3,
+  [data-slot="card-title"],
+  [data-slot="dialog-title"],
+  [data-slot="alert-dialog-title"],
+  [data-slot="sheet-title"] {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+  h1 {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+
+  /* Barras de desplazamiento finas y del tono del tema */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 18%, transparent) transparent;
+  }
+
+  /* Un contenedor con scroll horizontal propio (tablas en telefono) es la
+     referencia de lo que tiene adentro con position: absolute (el texto
+     sr-only de los encabezados): si no, se escapa y la pagina entera se
+     desplaza de costado (regla 28). Una utilidad absolute/fixed lo pisa. */
+  [class*="overflow-x-auto"] {
+    position: relative;
   }
 
   /* Montos y cantidades alineados en las tablas. */
   table {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Fondo de noche: el color del club como una luz suave arriba, fija al
+   desplazarse. Con la paleta del club cambia sola (usa --primary). */
+:root {
+  --fondo-noche:
+    radial-gradient(60rem 28rem at 12% -8%, color-mix(in oklch, var(--primary) var(--brillo), transparent), transparent 70%),
+    radial-gradient(48rem 24rem at 100% 0%, color-mix(in oklch, var(--primary) calc(var(--brillo) / 2), transparent), transparent 70%);
+}
+@utility fondo-noche {
+  background-color: var(--background);
+  background-image: var(--fondo-noche);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+/* Numeros grandes (indicadores, totales): display y cifras alineadas */
+@utility numero-display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* Brillo del color del club alrededor de un elemento (botones principales) */
+@utility brillo-primario {
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 22%),
+    0 6px 22px -8px color-mix(in oklch, var(--primary) 75%, transparent);
+}
+
+/* Superficie elevada: en oscuro, un degrade apenas mas claro arriba */
+@utility superficie {
+  background-color: var(--card);
+  box-shadow: var(--elevacion);
+  &:where(.dark *) {
+    background-image: linear-gradient(180deg, color-mix(in oklch, var(--card), white 3%), var(--card) 55%);
   }
 }

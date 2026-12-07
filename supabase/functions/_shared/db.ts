@@ -31,8 +31,16 @@ export function conectar(url: string): Base & { cerrar: () => Promise<void> } {
     cerrar: () => sql.end({ timeout: 5 }),
     transaccion: <T>(fn: (tx: Tx) => Promise<T>) =>
       sql.begin(async (t) => {
-        await t.unsafe("SET LOCAL ROLE service_role")
-        return await fn(envolver(t as unknown as TxLibreria))
+        // Sin esperar la respuesta: el SET viaja junto con la primera consulta
+        // de fn (la libreria las encola en orden en la misma conexion), y se
+        // ahorra un viaje de ida y vuelta por transaccion. Si el SET falla, la
+        // transaccion queda abortada y fn falla igual; se espera al final.
+        const rol = t.unsafe("SET LOCAL ROLE service_role")
+        rol.catch(() => {})
+        const resultado = fn(envolver(t as unknown as TxLibreria))
+        resultado.catch(() => {})
+        await rol
+        return await resultado
       }) as Promise<T>,
   }
 }

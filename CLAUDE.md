@@ -39,6 +39,7 @@ No existe servidor local por club ni Spring Boot: esa arquitectura se descartó.
 CLAUDE.md                este archivo
 .claude/agents/          agentes (sección 9)
 supabase/NUEVO_PROYECTO.md  todos los pasos y comandos npx para armar un proyecto de Supabase nuevo
+supabase/borrar_clubs.ps1   borra los clubs de un administrador para volver a crearlos (archivo 92; destructivo)
 supabase/sql/            esquema, en archivos numerados (sección 6)
 supabase/tests/          pruebas SQL: run.sh, mutaciones.sh, *.test.sql
 supabase/functions/      Edge Functions
@@ -352,6 +353,7 @@ Vistas: `v_club_daily_stats`, `v_sale_item_financials`, `v_sale_taxes_detail`, l
 | `31_impuestos_por_metodo.sql` | `v_night_tax_by_method` (noche, caja, impuesto, método): reparte el impuesto de cada venta entre sus pagos de los métodos que lo disparan, en proporción a lo pagado (el último se lleva el redondeo). Lo usa el resumen de Ventas |
 | `90_datos_demo.sql` | Opcional: club demo |
 | `91_primer_administrador.sql` | Convierte en administrador de plataforma a un usuario de Authentication (email por `<<< CAMBIAR` o por `onticket.admin_email` desde psql); se puede repetir. Los `9x` no son parte del esquema: `run.sh`, `base_funciones.sh` y `cargar_base.sh` los saltean |
+| `92_borrar_clubs_de_administrador.sql` | **Destructivo**: borra todos los clubs de un administrador de plataforma (o uno, por slug) con todos sus datos, también los libros de solo agregar (apaga sus triggers solo dentro de la transacción y los deja como estaban), los secretos de Vault del club y los usuarios de Authentication de su personal. Conserva al administrador y los clubs ajenos. SQL puro: en el SQL Editor se cambia el email (`<<< CAMBIAR EMAIL`) y Run es un ensayo que solo cuenta; con `BORRAR` en `<<< CAMBIAR A BORRAR`, borra (una sola sentencia: todo o nada). Desde PowerShell: `supabase/borrar_clubs.ps1 -Email x@y.com [-Club slug] [-Confirmar]` (Docker, `$env:DBURL`). Las fotos de Storage quedan (dice cuántas). Prueba `270` |
 | `99_reset_desarrollo.sql` | **Destructivo**: borra todo (solo desarrollo) |
 
 - Cada archivo es una transacción y se pega completo en el SQL Editor, en orden.
@@ -372,7 +374,7 @@ Vistas: `v_club_daily_stats`, `v_sale_item_financials`, `v_sale_taxes_detail`, l
 - Errores de reglas de negocio con `ERRCODE = 'check_violation'`; "todavía no llegó el padre" con `'foreign_key_violation'`.
 - Identificadores en inglés; comentarios en español y en ASCII (sin tildes) para copiar y pegar sin problemas de codificación.
 - Las políticas de lectura se prueban también con `INSERT ... RETURNING`: es lo que envía `supabase-js` con `.insert().select()`, y una fila recién creada todavía no figura en `visible_club_ids()` dentro de la misma sentencia (por eso `clubs_select` tiene una segunda condición).
-- Al agregar una tabla, vista o función: sumarla a `08_seguridad.sql` (o repetir su patrón), a `99_reset_desarrollo.sql` y, si el posnet la necesita, a `09_powersync.sql`.
+- Al agregar una tabla, vista o función: sumarla a `08_seguridad.sql` (o repetir su patrón), a `99_reset_desarrollo.sql` y, si el posnet la necesita, a `09_powersync.sql`. Una tabla con `club_id` la borra sola el `92`; un dato del club fuera de esas tablas (Vault, Storage, Authentication) se suma al `92` y a su prueba `270`.
 
 ## 7. Pruebas: siempre
 
@@ -421,6 +423,7 @@ Las pruebas SQL usan las variables `PG*` (con Supabase local: `PGHOST=127.0.0.1 
 | `240_caja_online_rrpp` | Rol (email, rol fijo, asignado a caja); cotización free, %, % bajo costo rechazado, precio fijo repartido por unidad, al costo, residuo cobrado, mayor que el total o bajo el costo rechazado; caja común sin beneficios; motivo obligatorio; free = venta entregada al instante con costo en `v_sales_list`, sin pagos ni impuestos, stock y reporte RRPP; reintento; descuento en efectivo y precio fijo por Mercado Pago con impuestos sobre lo cobrado (archivo 34, también en `v_night_tax_by_method` y sin errores en `v_sale_tax_issues` ni `v_rrpp_issues`); sin beneficio, con impuestos; sin impuestos que debía tener = `missing_taxes`; un free no paga impuestos (ni el fijo por venta); tope de la noche; guarda de columnas; solo `service_role` |
 | `250_dashboard` | Ventana de la noche (minuto 0 por inicio y por la hora local del club, también en otra zona horaria y con otra hora de jornada; corte a la misma altura de otra noche, por inicio y por reloj); indicadores completos y a la altura (bruto, impuestos, neto, tickets, unidades, costo, margen, ticket promedio, cambio y efectivo esperado, retiros pendientes) que coinciden con `v_sales_list`, `v_night_register_summary` y `v_night_tax_by_method`; ventas fuera de noche aparte; franjas de 5, 15 y 60 minutos con las vacías y acumulados; desglose por método (mixto repartido), caja, barra, cajero/a y producto (= `v_sale_item_financials`); stock de la barra (recargas solo de la noche, ritmo de la última hora, alerta abierta); noches con su jornada; validaciones; solo `STABLE` e invoker; no compara con una noche de otro club (ni de otro club propio); aislamiento, encargado y `anon`. 15 mutaciones |
 | `260_numeracion_y_fecha_de_metodo` | Dos Cajas online del mismo club no repiten número, otro club arranca de uno, reintento, candado por club, historia con repetidos que no suma otros; `missing_taxes` antes y después de sumar el método o crear el impuesto (Caja online por la hora del cobro, posnet por la de recibido); el panel no escribe la fecha del método |
+| `270_borrar_clubs_de_administrador` | Script 92 de verdad: ensayo sin cambios, slug de otro administrador no borra, confirmado deja en 0 toda tabla con `club_id` del club (con ventas, retiros, noche, auditoría), Vault y el encargado en Authentication, conserva al administrador y el club ajeno, triggers como estaban, el mismo slug se vuelve a crear, email desconocido = error |
 | `150_unidades_por_caja` | Alta y edición con unidades por caja, límites 2 a 1000, combos sin caja, auditoría, la compra por cajas entra en unidades, otro club, encargado, `anon` |
 
 Escenarios que siempre deben tener prueba: dos cajas venden la última unidad; la barra retira un ticket de una venta hecha sin conexión y la venta queda Retirado al sincronizar; sustitución con sus números; reintento sin duplicar; impuestos con pago mixto y desactivación; aislamiento entre clubs y entre administradores; retiro duplicado; evento que llega antes que su venta; el posnet no puede modificar ni borrar.
@@ -539,6 +542,24 @@ La sesión principal es el **orquestador**: aclara el pedido, reparte, verifica 
 4. Hecho el 2026-12-04: el `36` aplicado en Supabase (lo aplicó el dueño del proyecto).
 5. Hecho el 2026-12-04: **las 241 mutaciones detectadas**, en 9 minutos con `mutaciones_paralelo.sh 6` (cada suite corta en el primer fallo y las partes corren a la vez). Antes llevaba casi 2 horas. Seis apuntaban a definiciones que ya habían reemplazado el `32` (cuenta de Mercado Pago) y el `33` (`v_sales_list`, asignación de personal); se reapuntaron al archivo vigente.
 6. Seguridad de Auth en el tablero de Supabase: apagar el registro abierto y activar la protección de contraseñas filtradas. Al terminar de publicar, `npx supabase logout`.
+
+**Hecho y probado (2026-12-05): volver a empezar los clubs de un administrador.** Pedido del dueño del proyecto: borrar todos los datos de los clubs de un administrador (por email) para volver a crearlos. `supabase/sql/92_borrar_clubs_de_administrador.sql` y `supabase/borrar_clubs.ps1` (SQL puro para el SQL Editor: email en `<<< CAMBIAR EMAIL`, ensayo por defecto y `BORRAR` en `<<< CAMBIAR A BORRAR`; o el `.ps1`, con `-Confirmar` y escribir `BORRAR`, `-Club slug` para uno solo, que pasa los datos por variables de entorno porque PowerShell 5.1 parte los argumentos con comillas), prueba `270`. Guía en `supabase/NUEVO_PROYECTO.md` ("Volver a empezar los clubs de un administrador"). Pruebas: SQL completa en los dos modos; el archivo entero en un solo pedido, como el SQL Editor (ensayo, borrado y sin cambiar el email); y el `.ps1` contra una base con datos (ensayo sin cambios, slug ajeno, borrado que deja al administrador y el club ajeno, email desconocido). **No se corrió todavía contra Supabase.**
+
+**Hecho y probado (2026-12-06): cobro más rápido en la Caja online.** Pedido del dueño del proyecto: confirmar un cobro en efectivo o mixto tardaba unos 6 s. Antes eran 4 transacciones una tras otra, de 4 viajes a la base cada una. Ahora:
+- `_shared/db.ts` manda `SET LOCAL ROLE` junto con la primera consulta: un viaje menos por transacción, en todas las funciones.
+- `caja-online` crea, adjunta o cancela el cobro y lo vuelve a leer en una sola transacción, con las dos consultas enviadas juntas. Si la base rechaza el cobro, sale su error.
+- Busca a la persona con el `sub` del token mientras Supabase Auth verifica la sesión. Solo la usa si Auth confirma ese mismo usuario.
+- Pide el Access Token de Mercado Pago a la vez que crea el cobro, y lo guarda 60 s en memoria (solo un token encontrado).
+
+Pruebas: Deno 202 con la integración contra Postgres. Esa integración comprueba que un cobro rechazado devuelve el error de la regla de negocio y que un free vuelve con su número `OL-` en la misma respuesta. `caja-online` publicada el 2026-12-06 (versión 9). Falta medir un cobro real. Si sigue lento, revisar que Vercel tenga `VITE_SUPABASE_FUNCTIONS_REGION=us-west-2`: sin esa variable la función corre en San Pablo y cada viaje a la base cruza el continente.
+
+**Hecho y probado (2026-12-07): interfaz renovada, estilo de noche.** Pedido del dueño del proyecto: la interfaz se veía genérica. Cambios:
+- **Tema:** oscuro por defecto aunque el sistema esté en claro (`temaInicial`, `index.html`); el claro queda con el botón.
+- **Tipografía:** Geist para el texto y Space Grotesk para títulos y números (`numero-display`). Van empaquetadas (`@fontsource-variable`, versión 5.3.0 fija): cumplen la CSP (`font-src 'self'`) y la PWA las guarda para usar sin conexión.
+- **Componentes base:** tarjetas con relieve, botón principal con brillo, tablas, modales con fondo desenfocado, ítem activo del menú, `Badge variant="success"` para estados correctos (Retirado) y la marca `components/layout/Marca.tsx`.
+- **Paletas del club:** sus colores no cambian (`lib/paletas.ts`, `index.css`). Todo lo nuevo usa `--primary`, así que sigue la paleta que el club guarda en `club_settings`: el brillo del fondo (`fondo-noche`), el ícono, los botones y el indicador principal del Dashboard. Solo cambiaron los grises del modo oscuro, que ninguna paleta define salvo la roja.
+- **Regla 28:** todo contenedor `overflow-x-auto` queda `position: relative`. Sin eso, el texto `sr-only` de una tabla se escapaba y la página se desplazaba de costado (pasaba en Personal y venía de antes). La lista de Ventas muestra la tabla de 7 columnas desde 1024 px.
+- **Verificación:** capturas de las 12 pantallas del club en 375, 768 y 1280 px, sin scroll horizontal, en violeta, esmeralda, rojo, ámbar y azul. Panel 635 pruebas. La PWA de barra no se vio en capturas: toma la base nueva.
 
 **Siguiente, en orden:**
 1. Probar en un teléfono un escaneo real (Retirado, Sin conexión con una venta que todavía no llegó, Ya retirado), una recarga y una sustitución. Después, un login de cajero.

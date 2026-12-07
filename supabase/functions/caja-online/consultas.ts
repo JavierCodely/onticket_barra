@@ -110,17 +110,26 @@ function aCobro(r: Fila): Cobro {
 }
 
 // Un cobro del club; con userId, solo si es de esa persona.
+const SQL_LEER_COBRO = `SELECT ${COLUMNAS}
+   FROM public.online_charges c
+   LEFT JOIN public.sales s ON s.id = c.sale_id AND s.club_id = c.club_id
+  WHERE c.id = $1 AND c.club_id = $2 AND ($3::uuid IS NULL OR c.cashier_user_id = $3::uuid)`
+
 export async function leerCobro(base: Base, clubId: string, id: string, userId?: string): Promise<Cobro | null> {
-  const f = await base.transaccion((tx) =>
-    tx.consulta(
-      `SELECT ${COLUMNAS}
-         FROM public.online_charges c
-         LEFT JOIN public.sales s ON s.id = c.sale_id AND s.club_id = c.club_id
-        WHERE c.id = $1 AND c.club_id = $2 AND ($3::uuid IS NULL OR c.cashier_user_id = $3::uuid)`,
-      [id, clubId, userId ?? null],
-    )
-  )
+  const f = await base.transaccion((tx) => tx.consulta(SQL_LEER_COBRO, [id, clubId, userId ?? null]))
   return f.length ? aCobro(f[0]) : null
+}
+
+// Cambia el cobro y lo vuelve a leer en la misma transaccion, con las dos
+// consultas enviadas juntas (sin esperar la primera): un solo viaje a la base
+// en lugar de dos transacciones. La lectura va despues en la misma conexion,
+// asi que ve lo que hizo la primera (tambien el numero de la venta). Si la
+// primera falla, su error es el que sale (llega antes).
+async function cambiarYLeer(base: Base, c: Cajero, id: string, texto: string, parametros: unknown[]): Promise<Cobro> {
+  const [, f] = await base.transaccion((tx) =>
+    Promise.all([tx.consulta(texto, parametros), tx.consulta(SQL_LEER_COBRO, [id, c.clubId, c.userId])])
+  )
+  return aCobro(f[0])
 }
 
 // Productos que vende la caja, con el precio de su barra. Sin costo.
@@ -246,25 +255,26 @@ export async function crearCobro(
   efectivo: string,
   rrpp: BeneficioRrpp | null = null,
 ) {
-  await base.transaccion((tx) =>
-    tx.consulta(
-      "SELECT x.id FROM private.online_charge_create($1, $2, $3::text::jsonb, $4::numeric, $5, $6::numeric, $7) x",
-      [id, c.authUserId, JSON.stringify(items), efectivo, rrpp?.tipo ?? null, rrpp?.valor ?? null, rrpp?.motivo ?? null],
-    )
+  return await cambiarYLeer(
+    base,
+    c,
+    id,
+    "SELECT x.id FROM private.online_charge_create($1, $2, $3::text::jsonb, $4::numeric, $5, $6::numeric, $7) x",
+    [id, c.authUserId, JSON.stringify(items), efectivo, rrpp?.tipo ?? null, rrpp?.valor ?? null, rrpp?.motivo ?? null],
   )
-  return (await leerCobro(base, c.clubId, id, c.userId)) as Cobro
 }
 
 export async function adjuntarOrden(base: Base, c: Cajero, id: string, orden: string, qr: string | null) {
-  await base.transaccion((tx) =>
-    tx.consulta("SELECT x.id FROM private.online_charge_attach_order($1, $2, $3, $4) x", [id, c.clubId, orden, qr])
-  )
-  return (await leerCobro(base, c.clubId, id, c.userId)) as Cobro
+  return await cambiarYLeer(base, c, id, "SELECT x.id FROM private.online_charge_attach_order($1, $2, $3, $4) x", [
+    id,
+    c.clubId,
+    orden,
+    qr,
+  ])
 }
 
 export async function cancelarCobro(base: Base, c: Cajero, id: string) {
-  await base.transaccion((tx) => tx.consulta("SELECT x.id FROM private.online_charge_cancel($1, $2) x", [id, c.authUserId]))
-  return (await leerCobro(base, c.clubId, id, c.userId)) as Cobro
+  return await cambiarYLeer(base, c, id, "SELECT x.id FROM private.online_charge_cancel($1, $2) x", [id, c.authUserId])
 }
 
 // Estados de Mercado Pago que cambian algo. created / at_terminal /

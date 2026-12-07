@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13"
 import { type ClienteMP, ErrorMP, type OrdenMP } from "../_shared/mercadopago.ts"
 import type { Cajero, Cobro } from "./consultas.ts"
-import { crearHandler, type Dependencias } from "./handler.ts"
+import { crearHandler, type Dependencias, subSinVerificar } from "./handler.ts"
 import { validarPedido } from "./validar.ts"
 
 const ID = "e0000000-0000-0000-0000-000000000001"
@@ -214,6 +214,7 @@ Deno.test("cobrar: regla de la base (sin noche) -> 422 con su mensaje", async ()
     usuarioDelToken: () => Promise.resolve("u"),
     cajero: () => Promise.resolve(OLGA),
     crearCobro: () => Promise.reject(Object.assign(new Error("No hay una noche iniciada"), { code: "23514" })),
+    tokenMP: () => Promise.resolve(null),
   } as Dependencias)
   const res = await pedir(h, { accion: "cobrar", id: ID, items: ITEMS })
   assertEquals(res.status, 422)
@@ -309,4 +310,118 @@ Deno.test("RRPP: free se crea sin orden de Mercado Pago; el descuento llega a la
   const otro = armar({ cajero: RITA })
   assertEquals((await pedir(otro.handler, { accion: "cotizar", items: ITEMS, rrpp: { tipo: "total", valor: "5000" } })).status, 200)
   assertEquals(otro.r.llamadas, ["cotizar total"])
+})
+
+// Un JWT armado a mano (la firma no importa: la verifica Supabase Auth).
+function jwtCon(sub: unknown): string {
+  const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_")
+  return `${b64({ alg: "ES256" })}.${b64({ sub })}.firma`
+}
+
+Deno.test("subSinVerificar: lee el sub o null", () => {
+  assertEquals(subSinVerificar(jwtCon(OLGA.authUserId)), OLGA.authUserId)
+  for (const malo of ["", "a.b", "a.b.c.d", "x.@@@.y", jwtCon(5), jwtCon(""), jwtCon(null)]) {
+    assertEquals(subSinVerificar(malo), null, malo)
+  }
+})
+
+// La persona se busca a la vez que Auth verifica la sesion, con el sub del
+// token. Si Auth dice otro usuario (token adulterado), se usa el de Auth.
+function armarSesion(authDice: string | null) {
+  const buscados: string[] = []
+  const deps: Partial<Dependencias> = {
+    usuarioDelToken: () => Promise.resolve(authDice),
+    cajero: (id) => {
+      buscados.push(id)
+      return Promise.resolve(id === OLGA.authUserId ? OLGA : id === "auth-rita" ? RITA : null)
+    },
+  }
+  return { buscados, deps }
+}
+
+Deno.test("sesion: la persona del sub se usa solo si Auth confirma el mismo usuario", async () => {
+  const pedirCon = async (authDice: string | null, sub: string) => {
+    const s = armarSesion(authDice)
+    const registro: string[] = []
+    const handler = crearHandler({
+      ...dependenciasMinimas(registro),
+      ...s.deps,
+    } as Dependencias)
+    const res = await pedir(handler, { accion: "contexto" }, jwtCon(sub))
+    return { status: res.status, cuerpo: await res.json(), buscados: s.buscados }
+  }
+  // Mismo usuario: una sola busqueda, en paralelo
+  const ok = await pedirCon(OLGA.authUserId, OLGA.authUserId)
+  assertEquals(ok.status, 200)
+  assertEquals(ok.cuerpo.caja, "Caja 1")
+  assertEquals(ok.buscados, [OLGA.authUserId])
+  // Auth dice otro usuario que el sub: se busca y se usa el de Auth
+  const otro = await pedirCon("auth-rita", OLGA.authUserId)
+  assertEquals(otro.status, 200)
+  assertEquals(otro.buscados, [OLGA.authUserId, "auth-rita"])
+  // Auth rechaza la sesion: 401 aunque el sub sea de una Caja online
+  const sinSesion = await pedirCon(null, OLGA.authUserId)
+  assertEquals(sinSesion.status, 401)
+})
+
+function dependenciasMinimas(registro: string[]): Dependencias {
+  const no = () => Promise.reject(new Error("no"))
+  return {
+    usuarioDelToken: () => Promise.resolve(null),
+    cajero: () => Promise.resolve(null),
+    contexto: (c) => Promise.resolve({ caja: c.caja, persona: c.nombre }),
+    cotizar: no,
+    crearCobro: no,
+    leerCobro: no,
+    adjuntarOrden: no,
+    aplicarOrden: no,
+    cancelarCobro: no,
+    cobros: () => Promise.resolve([]),
+    tokenMP: () => {
+      registro.push("token")
+      return Promise.resolve(null)
+    },
+    mp: () => {
+      throw new Error("no")
+    },
+  }
+}
+
+Deno.test("cobrar: el token de Mercado Pago se pide a la vez que se crea el cobro", async () => {
+  const orden: string[] = []
+  let soltarCrear: () => void = () => {}
+  const crearEspera = new Promise<void>((r) => (soltarCrear = r))
+  const deps: Dependencias = {
+    ...dependenciasMinimas([]),
+    usuarioDelToken: () => Promise.resolve(OLGA.authUserId),
+    cajero: () => Promise.resolve(OLGA),
+    crearCobro: async () => {
+      orden.push("crear empieza")
+      await crearEspera
+      orden.push("crear termina")
+      return cobro({ estado: "approved", mercadopago: "0.00", efectivo: "12000.00" })
+    },
+    tokenMP: () => {
+      orden.push("token")
+      soltarCrear()
+      return Promise.resolve("APP_USR-token")
+    },
+  }
+  const res = await pedir(crearHandler(deps), { accion: "cobrar", id: ID, items: ITEMS, efectivo: "12000" })
+  assertEquals(res.status, 200)
+  // El token se pidio antes de que terminara de crearse el cobro
+  assertEquals(orden, ["token", "crear empieza", "crear termina"])
+})
+
+Deno.test("cobrar: si el token falla y el cobro es todo en efectivo, no importa", async () => {
+  const deps: Dependencias = {
+    ...dependenciasMinimas([]),
+    usuarioDelToken: () => Promise.resolve(OLGA.authUserId),
+    cajero: () => Promise.resolve(OLGA),
+    crearCobro: () => Promise.resolve(cobro({ estado: "approved", mercadopago: "0.00", efectivo: "12000.00" })),
+    tokenMP: () => Promise.reject(new Error("vault caido")),
+  }
+  const res = await pedir(crearHandler(deps), { accion: "cobrar", id: ID, items: ITEMS, efectivo: "12000" })
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).cobro.estado, "approved")
 })

@@ -385,6 +385,41 @@ Y en <https://supabase.com/dashboard/account/tokens>, **revocá** el token `onti
 
 ---
 
+## Volver a empezar los clubs de un administrador
+
+Para dejar limpio un administrador (por ejemplo, después de probar) y volver a crear sus clubs desde cero. **Destructivo y sin vuelta atrás.** Borra sus clubs con **todo**: ventas, pagos, retiros, stock, noches, cambio, cajas, barras, productos, combos, promociones, impuestos, personal, historial, cuenta de Mercado Pago y llaves del QR (también sus secretos en Vault), y los usuarios de Authentication de los encargados y las Cajas online (así se pueden volver a crear con el mismo email). **No toca** al administrador (sigue entrando y crea clubs) ni los clubs de otros administradores.
+
+**Desde el SQL Editor de Supabase** (lo más simple):
+
+1. Abrí `supabase/sql/92_borrar_clubs_de_administrador.sql`, copialo entero y pegalo en **SQL Editor**.
+2. En la línea `<<< CAMBIAR EMAIL`, reemplazá `CAMBIAR@gmail.com` por el gmail del administrador (el que usa para entrar al panel).
+3. **Run.** Es un ensayo: la tabla de resultado muestra los clubs y cuántas filas se borrarían, y no borra nada.
+4. Si está bien, en la línea `<<< CAMBIAR A BORRAR` cambiá `'NO'` por `'BORRAR'` y **Run** otra vez. La tabla dice `== BORRADO ==`.
+5. Para un solo club, escribí su slug entre las comillas de la línea `<<< SOLO UN CLUB`.
+
+**Desde la terminal** (sin editar el archivo; necesita Docker y `$env:DBURL`, paso 3), desde la raíz del repo:
+
+```powershell
+# 1) Ensayo: muestra qué clubs y cuántas filas borraría, y no borra nada
+.\supabase\borrar_clubs.ps1 -Email admin@gmail.com
+
+# 2) Borrar de verdad (pide escribir BORRAR)
+.\supabase\borrar_clubs.ps1 -Email admin@gmail.com -Confirmar
+
+# Solo un club, por su slug
+.\supabase\borrar_clubs.ps1 -Email admin@gmail.com -Club mi-club -Confirmar
+```
+
+- Corré siempre primero el ensayo y mirá que la lista de clubs sea la que esperás.
+- Es todo o nada: si algo falla, no se borra nada y el error lo dice.
+- Corrélo **sin una noche abierta**: bloquea las tablas unos segundos.
+- Las tablas de solo agregar (ventas, auditoría, stock) se pueden borrar porque el script apaga sus triggers **solo dentro de la transacción** y los deja como estaban.
+- **Las fotos de productos quedan en Storage** (no se borran con SQL): el resumen dice cuántas; se borran a mano en Storage → `product-images` → la carpeta con el id del club.
+- En Mercado Pago quedan la sucursal y las cajas creadas: no molestan y se reutilizan si el club nuevo tiene el mismo nombre (o se borran como dice `docs/MERCADO_PAGO.md`).
+- En producción, solo con un backup reciente.
+
+---
+
 ## Problemas frecuentes
 
 | Lo que ves | Qué es |
@@ -410,6 +445,7 @@ Y en <https://supabase.com/dashboard/account/tokens>, **revocá** el token `onti
 
 - **Archivo SQL nuevo** (`37_...`): `supabase/cargar_base.sh` lo toma solo (`[1-8][0-9]_*.sql`). En un proyecto que ya existe, se aplica solo ese archivo:
   `docker run --rm -e DBURL -v "${PWD}/supabase/sql:/sql:ro" postgres:17-alpine psql "$env:DBURL" -X -v ON_ERROR_STOP=1 -f /sql/37_<nombre>.sql` (con `$env:DBURL` del paso 3). Sumalo a la lista de la alternativa con SQL Editor y, si crea algo verificable, a las consultas de comprobación.
+- **Tabla nueva con `club_id`:** el script `92` (volver a empezar los clubs) la borra sola. Si el club deja datos fuera de las tablas con `club_id` (un secreto nuevo en Vault, otra carpeta de Storage, usuarios de Authentication), sumalo al `92` y a su prueba `270`.
 - **Tabla nueva que necesita el posnet:** sumala al `09` y a `supabase/powersync_publicacion.sql`.
 - **Edge Function nueva:** sumala a `$funciones` del paso 7 (y a "Las diez").
 - **Secreto nuevo:** al paso 6.

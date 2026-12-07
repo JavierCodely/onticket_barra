@@ -382,7 +382,7 @@ export function CajaOnlineApp({
   }
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col bg-background text-foreground">
+    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col fondo-noche text-foreground">
       <header className="flex items-center justify-between gap-2 border-b px-4 py-2">
         <div className="min-w-0">
           <p className="truncate font-semibold">
@@ -673,7 +673,7 @@ export function CajaOnlineApp({
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Total</p>
-                <p className="truncate text-xl font-bold tabular-nums" data-testid="total">
+                <p className="numero-display truncate text-2xl font-bold" data-testid="total">
                   {cotizando || !cotizacion ? "…" : formatearMonto(cotizacion.total)}
                 </p>
               </div>
@@ -816,7 +816,7 @@ function GrillaProductos({
               )}
               <span className="flex flex-col gap-0.5 px-1.5 py-1">
                 <span className="line-clamp-2 text-xs leading-tight font-medium">{p.nombre}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{formatearMonto(p.precio)}</span>
+                <span className="numero-display text-sm font-semibold text-foreground/85">{formatearMonto(p.precio)}</span>
                 {p.stock !== null && (
                   <span
                     className={
@@ -865,7 +865,7 @@ function FotoProducto({ foto }: { foto: string | null }) {
 
 function Pantalla({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-3 bg-background p-4 text-foreground">
+    <div className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-3 fondo-noche p-4 text-foreground">
       {children}
     </div>
   )

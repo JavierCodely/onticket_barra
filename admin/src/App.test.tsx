@@ -28,11 +28,11 @@ describe("App", () => {
     expect(screen.getByText(/VITE_SUPABASE_URL/)).toBeInTheDocument()
   })
 
-  it("muestra el boton de modo oscuro en la barra superior", async () => {
+  it("muestra el boton del tema en la barra superior (oscuro por defecto)", async () => {
     const { client } = crearCliente(null)
     render(<App client={client} />)
 
-    expect(await screen.findByRole("button", { name: "Activar modo oscuro" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Activar modo claro" })).toBeInTheDocument()
   })
 
   it("sin sesion muestra el login", async () => {

@@ -81,16 +81,16 @@ export function LoginForm({ client, onEntrarBarra, modoInicial = "admin" }: Prop
   }
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>Onticket</CardTitle>
+    <Card className="w-full max-w-sm rounded-2xl [--card-spacing:--spacing(5)] sm:[--card-spacing:--spacing(6)]">
+      <CardHeader className="gap-1.5">
+        <CardTitle className="text-xl">Ingresar</CardTitle>
         <CardDescription>
           {modo === "barra" ? "Barra" : modo === "caja" ? "Caja online (cobro con Mercado Pago)" : "Panel de administración"}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-5">
         {onEntrarBarra && (
-          <div role="group" aria-label="Modo de ingreso" className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+          <div role="group" aria-label="Modo de ingreso" className="grid grid-cols-3 gap-1 rounded-xl bg-muted/70 p-1 ring-1 ring-foreground/[0.06]">
             {(["admin", "caja", "barra"] as const).map((m) => (
               <button
                 key={m}
@@ -98,8 +98,10 @@ export function LoginForm({ client, onEntrarBarra, modoInicial = "admin" }: Prop
                 aria-pressed={modo === m}
                 onClick={() => setModo(m)}
                 className={
-                  "min-h-11 rounded-md px-1 text-xs font-medium transition-colors sm:px-3 sm:text-sm " +
-                  (modo === m ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")
+                  "min-h-11 rounded-lg px-1 text-xs font-medium transition-all sm:px-3 sm:text-sm " +
+                  (modo === m
+                    ? "bg-primary/15 text-foreground shadow-sm ring-1 ring-primary/40"
+                    : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground")
                 }
               >
                 {ETIQUETA_MODO[m]}
@@ -140,7 +142,7 @@ export function LoginForm({ client, onEntrarBarra, modoInicial = "admin" }: Prop
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" disabled={cargando}>
+          <Button type="submit" size="lg" className="mt-1 h-11" disabled={cargando}>
             {cargando ? "Ingresando..." : "Ingresar"}
           </Button>
         </form>

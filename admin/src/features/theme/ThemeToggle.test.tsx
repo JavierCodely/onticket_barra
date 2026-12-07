@@ -27,31 +27,39 @@ describe("ThemeToggle", () => {
     vi.unstubAllGlobals()
   })
 
-  it("arranca en claro y ofrece activar el modo oscuro", () => {
+  it("arranca en oscuro (aunque el sistema este en claro) y ofrece el modo claro", () => {
     renderizar()
 
-    expect(screen.getByRole("button", { name: "Activar modo oscuro" })).toBeInTheDocument()
-    expect(document.documentElement).not.toHaveClass("dark")
-  })
-
-  it("al pulsar cambia a oscuro, aplica la clase y guarda la preferencia", async () => {
-    renderizar()
-
-    await userEvent.click(screen.getByRole("button", { name: "Activar modo oscuro" }))
-
-    expect(document.documentElement).toHaveClass("dark")
-    expect(window.localStorage.getItem(CLAVE_TEMA)).toBe("dark")
     expect(screen.getByRole("button", { name: "Activar modo claro" })).toBeInTheDocument()
+    expect(document.documentElement).toHaveClass("dark")
   })
 
-  it("al pulsar de nuevo vuelve a claro", async () => {
+  it("al pulsar cambia a claro, quita la clase y guarda la preferencia", async () => {
     renderizar()
 
-    await userEvent.click(screen.getByRole("button", { name: "Activar modo oscuro" }))
     await userEvent.click(screen.getByRole("button", { name: "Activar modo claro" }))
 
     expect(document.documentElement).not.toHaveClass("dark")
     expect(window.localStorage.getItem(CLAVE_TEMA)).toBe("light")
+    expect(screen.getByRole("button", { name: "Activar modo oscuro" })).toBeInTheDocument()
+  })
+
+  it("al pulsar de nuevo vuelve a oscuro", async () => {
+    renderizar()
+
+    await userEvent.click(screen.getByRole("button", { name: "Activar modo claro" }))
+    await userEvent.click(screen.getByRole("button", { name: "Activar modo oscuro" }))
+
+    expect(document.documentElement).toHaveClass("dark")
+    expect(window.localStorage.getItem(CLAVE_TEMA)).toBe("dark")
+  })
+
+  it("respeta el claro guardado al montar", () => {
+    window.localStorage.setItem(CLAVE_TEMA, "light")
+    renderizar()
+
+    expect(screen.getByRole("button", { name: "Activar modo oscuro" })).toBeInTheDocument()
+    expect(document.documentElement).not.toHaveClass("dark")
   })
 
   it("respeta la preferencia guardada al montar", () => {

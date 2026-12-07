@@ -35,8 +35,10 @@ export function temaDelSistema(): Tema {
   return consulta?.matches ? "dark" : "light"
 }
 
+// Oscuro por defecto (el panel se usa de noche, en el club). El claro queda
+// si la persona lo elige con el boton del tema.
 export function temaInicial(): Tema {
-  return leerTemaGuardado() ?? temaDelSistema()
+  return leerTemaGuardado() ?? "dark"
 }
 
 export function aplicarTema(tema: Tema): void {
