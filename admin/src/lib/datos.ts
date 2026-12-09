@@ -445,11 +445,31 @@ export class ErrorDeAlta extends Error {
   }
 }
 
+// Llama a una Edge Function del panel. Si responde 401, la sesion pudo
+// quedar revocada en Supabase Auth (por ejemplo, se salio en otro aparato:
+// el token sigue sirviendo para leer datos, pero Auth ya no lo acepta). Se
+// renueva la sesion una vez y se reintenta; si no se puede renovar, se avisa
+// que hay que volver a entrar.
+export async function invocarFuncion(
+  client: SupabaseClient,
+  nombre: string,
+  opciones: { body: Record<string, unknown> },
+): Promise<{ data: unknown; error: unknown }> {
+  const primero = await client.functions.invoke(nombre, opciones)
+  const contexto = (primero.error as { context?: unknown } | null)?.context
+  if (!(contexto instanceof Response) || contexto.status !== 401) return primero
+  const { data: renovada, error: errorRenovar } = await client.auth.refreshSession()
+  if (errorRenovar || !renovada.session) {
+    throw new ErrorDeAlta("Tu sesión se cerró (saliste en otro aparato o venció). Cerrá sesión y volvé a entrar.", {})
+  }
+  return client.functions.invoke(nombre, opciones)
+}
+
 // Alta de personal: SOLO por la Edge Function (el hash del PIN se calcula
 // en el servidor). supabase-js agrega el JWT de la sesion.
 export async function crearPersonal(client: SupabaseClient, clubId: string, pedido: PedidoPersonal): Promise<Persona> {
   invalidarCache(client)
-  const { data, error } = await client.functions.invoke("admin-create-user", {
+  const { data, error } = await invocarFuncion(client, "admin-create-user", {
     body: { club_id: clubId, ...pedido },
   })
   if (!error) return data as Persona
@@ -493,7 +513,7 @@ export async function editarPersonal(
   cambios: CambiosPersonal,
 ): Promise<Persona> {
   invalidarCache(client)
-  const { data, error } = await client.functions.invoke("admin-update-user", {
+  const { data, error } = await invocarFuncion(client, "admin-update-user", {
     body: { club_id: clubId, user_id: userId, ...cambios },
   })
   if (!error) return data as Persona
@@ -510,11 +530,29 @@ export async function cambiarPin(
   pin: string,
 ): Promise<{ desbloqueado: boolean }> {
   invalidarCache(client)
-  const { data, error } = await client.functions.invoke("admin-reset-pin", {
+  const { data, error } = await invocarFuncion(client, "admin-reset-pin", {
     body: { club_id: clubId, user_id: userId, pin },
   })
   if (!error) return { desbloqueado: (data as { desbloqueado?: boolean } | null)?.desbloqueado === true }
   throw await errorDeEdgeFunction(error, "No se pudo cambiar el PIN.", "admin-reset-pin")
+}
+
+// Cambiar la contrasena de quien entra con email (encargado, Caja online,
+// Caja online RRPP, Cajero Movil, Pedidos): SOLO por la Edge Function
+// admin-reset-password (Supabase Auth, en el servidor). Cierra sus sesiones.
+export const LARGO_MINIMO_PASSWORD = 8
+
+export async function cambiarPassword(
+  client: SupabaseClient,
+  clubId: string,
+  userId: string,
+  password: string,
+): Promise<void> {
+  const { error } = await invocarFuncion(client, "admin-reset-password", {
+    body: { club_id: clubId, user_id: userId, password },
+  })
+  if (!error) return
+  throw await errorDeEdgeFunction(error, "No se pudo cambiar la contraseña.", "admin-reset-password")
 }
 
 // ---------------------------------------------------------------------
@@ -1083,12 +1121,20 @@ export type Venta = {
   // Sin el archivo 33 aplicado no vienen (undefined).
   rrpp_free_cost?: Monto
   rrpp_discount?: Monto
+  // Archivo 38: lo pagado con el inicio de consumicion de una mesa (ya entro
+  // con la venta de la mesa). Sin el 38 no viene.
+  table_credit_amount?: Monto
+  // Archivo 38: efectivo con vuelto (Caja online). Con cuanto pago el cliente
+  // y el vuelto que salio de la caja; null = sin vuelto.
+  cash_tendered?: Monto | null
+  cash_change?: Monto | null
 }
 
 // Una sola cadena literal: supabase-js deduce el tipo de la respuesta.
 const COLUMNAS_VENTA_BASE =
   "id, night_id, ticket_number, total, status, created_at_device, delivered_at, cash_register_id, cash_register_name, cashier_user_id, cashier_name, delivered_by_name, payment_methods, is_mixed, cash_amount, pix_amount, transfer_amount, outside_night, is_rrpp"
-const COLUMNAS_VENTA = `${COLUMNAS_VENTA_BASE}, rrpp_free_cost, rrpp_discount`
+const COLUMNAS_VENTA_33 = `${COLUMNAS_VENTA_BASE}, rrpp_free_cost, rrpp_discount`
+const COLUMNAS_VENTA = `${COLUMNAS_VENTA_33}, table_credit_amount, cash_tendered, cash_change`
 
 export type FiltrosVentas = {
   nocheId: string // "" = todas
@@ -1099,6 +1145,7 @@ export type FiltrosVentas = {
   cajaId: string
   estado: "" | "pending" | "delivered"
   rrpp: "" | "si" | "no" // "si" = solo ventas de Caja RRPP; "no" = sin ellas
+  vuelto?: "" | "si" // "si" = solo ventas en efectivo con vuelto (archivo 38)
 }
 
 export const FILTROS_VACIOS: FiltrosVentas = {
@@ -1110,6 +1157,7 @@ export const FILTROS_VACIOS: FiltrosVentas = {
   cajaId: "",
   estado: "",
   rrpp: "",
+  vuelto: "",
 }
 
 export const LIMITE_VENTAS = 300
@@ -1121,10 +1169,13 @@ export function diaSiguiente(fecha: string): string {
 }
 
 export async function listarVentas(client: SupabaseClient, clubId: string, filtros: FiltrosVentas): Promise<Venta[]> {
-  const res = await consultaVentas(client, clubId, filtros, COLUMNAS_VENTA)
-  // Una base sin el archivo 33 no tiene el costo de los free: la lista se ve igual.
-  if (res.error?.code === "42703") return sinError<Venta[]>(await consultaVentas(client, clubId, filtros, COLUMNAS_VENTA_BASE))
-  return sinError<Venta[]>(res)
+  // Una base sin el archivo 38 (o sin el 33) no tiene esas columnas: la
+  // lista se ve igual, con las que haya.
+  for (const columnas of [COLUMNAS_VENTA, COLUMNAS_VENTA_33]) {
+    const res = await consultaVentas(client, clubId, filtros, columnas)
+    if (res.error?.code !== "42703") return sinError<Venta[]>(res)
+  }
+  return sinError<Venta[]>(await consultaVentas(client, clubId, filtros, COLUMNAS_VENTA_BASE))
 }
 
 async function consultaVentas(
@@ -1143,6 +1194,7 @@ async function consultaVentas(
   if (filtros.cajaId) consulta = consulta.eq("cash_register_id", filtros.cajaId)
   if (filtros.estado) consulta = consulta.eq("status", filtros.estado)
   if (filtros.rrpp) consulta = consulta.eq("is_rrpp", filtros.rrpp === "si")
+  if (filtros.vuelto === "si") consulta = consulta.gt("cash_change", 0)
   const res = await consulta.order("created_at_device", { ascending: false }).limit(LIMITE_VENTAS)
   return res as unknown as Respuesta<Venta[]> & { error: { code?: string; message: string } | null }
 }
@@ -1161,6 +1213,9 @@ export type ResumenCaja = {
   expected_cash: Monto
   // Cobrado con QR de Mercado Pago (archivo 30). Falta si la vista es la vieja.
   mercadopago_sales?: Monto
+  // Pagado con el inicio de consumicion de una mesa (archivo 38): la plata ya
+  // entro con la venta de la mesa. Falta si la vista es anterior al 38.
+  table_credit_sales?: Monto
 }
 
 export async function resumenDeNoche(client: SupabaseClient, nocheId: string): Promise<ResumenCaja[]> {
@@ -1612,7 +1667,7 @@ export async function conectarMp(
   webhookSecret: string,
   prueba: boolean,
 ): Promise<{ webhook_url: string }> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", {
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", {
     body: { club_id: clubId, accion: "conectar", access_token: accessToken, webhook_secret: webhookSecret, prueba },
   })
   if (!error) return { webhook_url: String((data as { webhook_url?: string }).webhook_url ?? "") }
@@ -1620,12 +1675,12 @@ export async function conectarMp(
 }
 
 export async function desconectarMp(client: SupabaseClient, clubId: string): Promise<void> {
-  const { error } = await client.functions.invoke("mp-cuenta", { body: { club_id: clubId, accion: "desconectar" } })
+  const { error } = await invocarFuncion(client, "mp-cuenta", { body: { club_id: clubId, accion: "desconectar" } })
   if (error) throw await errorDeEdgeFunction(error, "No se pudo desconectar la cuenta.", "mp-cuenta")
 }
 
 export async function verificarCajaMp(client: SupabaseClient, clubId: string, externalPosId: string): Promise<boolean> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", {
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", {
     body: { club_id: clubId, accion: "verificar_caja", external_pos_id: externalPosId },
   })
   if (!error) return (data as { existe?: boolean }).existe === true
@@ -1701,14 +1756,14 @@ export async function listarSucursalesMp(
   client: SupabaseClient,
   clubId: string,
 ): Promise<{ sucursales: SucursalMp[]; usada: string | null }> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", { body: { club_id: clubId, accion: "sucursales" } })
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", { body: { club_id: clubId, accion: "sucursales" } })
   if (error) throw await errorDeMpCuenta(error, "No se pudo leer el local en Mercado Pago.")
   const d = (data ?? {}) as { sucursales?: SucursalMp[]; usada?: string | null }
   return { sucursales: Array.isArray(d.sucursales) ? d.sucursales : [], usada: d.usada ?? null }
 }
 
 export async function crearSucursalMp(client: SupabaseClient, clubId: string, local: LocalMp): Promise<SucursalMp> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", {
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", {
     body: { club_id: clubId, accion: "crear_sucursal", ...local },
   })
   if (error) throw await errorDeMpCuenta(error, "No se pudo crear el local en Mercado Pago.")
@@ -1718,7 +1773,7 @@ export async function crearSucursalMp(client: SupabaseClient, clubId: string, lo
 // Corrige nombre, direccion y ubicacion del local que usan las cajas
 // (mp-cuenta: editar_sucursal). Su codigo y sus cajas no cambian.
 export async function editarSucursalMp(client: SupabaseClient, clubId: string, local: LocalMp): Promise<SucursalMp> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", {
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", {
     body: { club_id: clubId, accion: "editar_sucursal", ...local },
   })
   if (error) throw await errorDeMpCuenta(error, "No se pudo corregir el local en Mercado Pago.")
@@ -1728,7 +1783,7 @@ export async function editarSucursalMp(client: SupabaseClient, clubId: string, l
 // Crea (o encuentra) la caja de Mercado Pago de una caja y devuelve su codigo.
 // Despues se guarda con guardarCajaMp, como si se hubiera escrito a mano.
 export async function crearCajaMp(client: SupabaseClient, clubId: string, cajaId: string): Promise<string> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", {
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", {
     body: { club_id: clubId, accion: "crear_caja", cash_register_id: cajaId },
   })
   if (error) throw await errorDeMpCuenta(error, "No se pudo crear la caja en Mercado Pago.")
@@ -1758,7 +1813,7 @@ export type DiagnosticoMp = {
 }
 
 export async function diagnosticarCobroMp(client: SupabaseClient, clubId: string): Promise<DiagnosticoMp> {
-  const { data, error } = await client.functions.invoke("mp-cuenta", {
+  const { data, error } = await invocarFuncion(client, "mp-cuenta", {
     body: { club_id: clubId, accion: "diagnosticar_cobro" },
   })
   if (!error) return data as DiagnosticoMp

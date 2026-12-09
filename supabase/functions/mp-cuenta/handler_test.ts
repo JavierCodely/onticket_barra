@@ -1,6 +1,6 @@
-import { assertEquals } from "jsr:@std/assert@1.0.13"
+import { assert, assertEquals } from "jsr:@std/assert@1.0.13"
 import { type ClienteMP, type DatosSucursal, ErrorMP, type SucursalMP } from "../_shared/mercadopago.ts"
-import { codigoCajaMp, codigoMp, crearHandler, type Dependencias, sucursalAUsar, validarSucursal } from "./handler.ts"
+import { codigoCajaMp, codigoMp, crearHandler, type Dependencias, nombreCajaMp, sucursalAUsar, validarSucursal } from "./handler.ts"
 import type { Actor } from "./consultas.ts"
 
 const CLUB = "c0000000-0000-0000-0000-00000000000a"
@@ -188,8 +188,8 @@ function armarLocal(e: Partial<Estado> = {}, actor: Actor = { tipo: "user", id: 
     tokenDelClub: () => Promise.resolve(est.token === undefined ? TOKEN : est.token),
     caja: (club, id) =>
       Promise.resolve(club === CLUB && id === CAJA ? { id: CAJA, nombre: "Barra VIP Caja 1", club: "Club Centro" } : null),
-    codigoDeOtraCaja: (codigo, cajaId) => {
-      assertEquals(cajaId, CAJA)
+    codigoDeOtraCaja: (codigo, id) => {
+      assert(id === CAJA)
       return Promise.resolve(est.usados!.includes(codigo))
     },
     urlWebhook: () => "x",
@@ -402,4 +402,11 @@ Deno.test("ciudad rechazada sin la lista: se ofrecen las de la provincia (Puerto
   const sinLista = armarLocal({ error: new ErrorMP(400, "invalid_location", "location.city_name was invalid.") })
   const r3 = await (await pedir(sinLista.h, { club_id: CLUB, accion: "crear_sucursal", ...LOCAL })).json()
   assertEquals([r3.campo, r3.opciones, /Elegí de la lista/.test(r3.error)], ["ciudad", [], false])
+})
+
+Deno.test("nombre de la caja en Mercado Pago: sin tildes ni signos (Mercado Pago rechaza el formato)", () => {
+  assertEquals(nombreCajaMp("Caja Señor Móvil"), "Caja Senor Movil")
+  assertEquals(nombreCajaMp("  Caja  Ñandú #2 (VIP) "), "Caja Nandu 2 VIP")
+  assertEquals(nombreCajaMp("!!!"), "Caja")
+  assertEquals(nombreCajaMp("x".repeat(80)).length, 40)
 })

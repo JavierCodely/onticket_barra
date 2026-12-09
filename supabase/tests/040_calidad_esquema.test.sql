@@ -70,7 +70,8 @@ BEGIN
      WHERE p.pronamespace = 'private'::regnamespace
        AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
        AND p.proname NOT IN ('current_admin_id', 'visible_club_ids', 'current_actor',
-                             'promotion_in_schedule');   -- pura: no lee tablas
+                             'promotion_in_schedule',    -- pura: no lee tablas
+                             'venue_polygon_ok', 'venue_point_in_polygon');   -- puras (37)
     ASSERT v_missing IS NULL, 'Funciones privadas ejecutables por el panel: ' || v_missing;
 
     -- 8) anon no tiene NINGUN permiso sobre tablas ni vistas

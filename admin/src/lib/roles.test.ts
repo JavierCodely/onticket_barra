@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
-// El CHECK de roles vigente es el del archivo 33 (Caja online RRPP).
-import sql from "../../../supabase/sql/33_caja_online_rrpp.sql?raw"
+// El CHECK de roles vigente es el del archivo 38 (Cajero Movil y Pedidos).
+import sql from "../../../supabase/sql/38_cajero_movil_y_pedidos.sql?raw"
 import sql24 from "../../../supabase/sql/24_caja_rrpp.sql?raw"
+import sql33 from "../../../supabase/sql/33_caja_online_rrpp.sql?raw"
 import { describirActividad, NOMBRES_VACIOS, type Actividad } from "./historial"
 import {
   DESCRIPCION_ROLES,
@@ -15,7 +16,7 @@ import {
   rolFijo,
 } from "./roles"
 
-// Roles que acepta la base: CHECK users_role_check del archivo 33.
+// Roles que acepta la base: CHECK users_role_check del archivo 38.
 const enBase = (() => {
   const check = /CHECK \(role IN \(([^)]*)\)\)/.exec(sql)?.[1] ?? ""
   return [...check.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()
@@ -23,7 +24,16 @@ const enBase = (() => {
 
 describe("etiquetas de rol", () => {
   it("cada rol que acepta la base tiene su etiqueta en Personal y en el Historial", () => {
-    expect(enBase).toEqual(["bartender", "cashier", "cashier_online", "cashier_online_rrpp", "cashier_rrpp", "club_admin"])
+    expect(enBase).toEqual([
+      "bartender",
+      "cashier",
+      "cashier_mobile",
+      "cashier_online",
+      "cashier_online_rrpp",
+      "cashier_rrpp",
+      "club_admin",
+      "orders",
+    ])
     expect(Object.keys(ETIQUETA_ROL).sort()).toEqual(enBase)
     expect(Object.keys(ETIQUETA_ROL_HISTORIAL).sort()).toEqual(enBase)
   })
@@ -100,8 +110,24 @@ describe("a qué se asigna cada rol", () => {
 
   it("coincide con la base: cajero y Caja RRPP comparten caja (staff_assignment_check)", () => {
     expect(sql24).toMatch(/WHEN NEW\.role IN \('cashier', 'cashier_rrpp'\) THEN 'register'/)
-    // El archivo 33 reemplaza la funcion y suma la Caja online RRPP (tambien a una caja).
-    expect(sql).toContain("IF v_role IN ('cashier', 'cashier_rrpp', 'cashier_online', 'cashier_online_rrpp') THEN")
+    // El archivo 38 reemplaza la funcion: Cajero Movil a una caja y Pedidos a una barra.
+    expect(sql).toContain(
+      "IF v_role IN ('cashier', 'cashier_rrpp', 'cashier_online', 'cashier_online_rrpp', 'cashier_mobile') THEN",
+    )
+    expect(sql).toContain("ELSIF v_role IN ('bartender', 'orders') THEN")
+  })
+})
+
+describe("Cajero Movil y Pedidos", () => {
+  it("Cajero Movil a una caja, Pedidos a una barra; email, sin PIN, rol fijo", () => {
+    expect(destinoDeRol("cashier_mobile")).toBe("caja")
+    expect(destinoDeRol("orders")).toBe("barra")
+    for (const r of ["cashier_mobile", "orders"]) {
+      expect(esRolPosnet(r)).toBe(false)
+      expect(rolFijo(r)).toBe(true)
+    }
+    expect(etiquetaRol("cashier_mobile")).toBe("Cajero Móvil (mesas)")
+    expect(etiquetaRol("orders")).toBe("Pedidos (mesas)")
   })
 })
 
@@ -125,6 +151,7 @@ describe("Caja online", () => {
     expect(sql).toContain(
       "(role IN ('cashier_online', 'cashier_online_rrpp') AND email IS NOT NULL AND username IS NULL AND pin_hash IS NULL)",
     )
-    expect(sql).toContain("u.role IN ('cashier_rrpp', 'cashier_online_rrpp')")
+    // is_rrpp lo sella el archivo 33 (el 38 no lo cambia: el Cajero Movil no es RRPP).
+    expect(sql33).toContain("u.role IN ('cashier_rrpp', 'cashier_online_rrpp')")
   })
 })

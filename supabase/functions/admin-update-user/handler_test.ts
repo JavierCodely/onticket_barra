@@ -9,6 +9,8 @@ const LOLA = "30000000-0000-0000-0000-000000000002"
 const ENCARGADO = "30000000-0000-0000-0000-000000000004"
 const OLGA = "30000000-0000-0000-0000-0000000000d1"
 const RITA = "30000000-0000-0000-0000-0000000000e1"
+const MARTA = "30000000-0000-0000-0000-0000000000f1"
+const PAULA = "30000000-0000-0000-0000-0000000000f2"
 
 const PERSONAS: Record<string, Persona> = {
   [JUAN]: { id: JUAN, full_name: "Juan", role: "cashier", active: true, username: "juan", email: null, auth_user_id: null },
@@ -39,6 +41,24 @@ const PERSONAS: Record<string, Persona> = {
     username: null,
     email: "rita@test.com",
     auth_user_id: "auth-rita",
+  },
+  [MARTA]: {
+    id: MARTA,
+    full_name: "Marta",
+    role: "cashier_mobile",
+    active: true,
+    username: null,
+    email: "marta@test.com",
+    auth_user_id: "auth-marta",
+  },
+  [PAULA]: {
+    id: PAULA,
+    full_name: "Paula",
+    role: "orders",
+    active: true,
+    username: null,
+    email: "paula@test.com",
+    auth_user_id: "auth-paula",
   },
 }
 
@@ -126,6 +146,17 @@ Deno.test("el rol de una Caja online RRPP no se cambia", async () => {
     assertEquals((await handler(pedido({ club_id: CLUB, user_id: RITA, role }))).status, 400)
   }
   assertEquals(reg.updates, [])
+})
+
+Deno.test("el rol de un Cajero Movil y de Pedidos no se cambia", async () => {
+  const { handler, reg } = armar()
+  for (const user_id of [MARTA, PAULA]) {
+    for (const role of ["cashier", "bartender"]) {
+      assertEquals((await handler(pedido({ club_id: CLUB, user_id, role }))).status, 400)
+    }
+  }
+  assertEquals(reg.updates, [])
+  assertEquals((await handler(pedido({ club_id: CLUB, user_id: MARTA, active: false }))).status, 200, "se desactiva")
 })
 
 Deno.test("nadie se desactiva a si mismo", async () => {

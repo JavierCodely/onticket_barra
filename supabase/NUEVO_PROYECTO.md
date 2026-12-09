@@ -187,16 +187,16 @@ Tiene que aparecer `POS_JWT_PRIVATE_JWK` y `PANEL_ORIGIN`.
 
 ## 7. Publicar las Edge Functions
 
-Las diez, siempre con `--no-verify-jwt`: cada función valida la sesión ella misma.
+Las doce, siempre con `--no-verify-jwt`: cada función valida la sesión ella misma.
 
 ```powershell
-$funciones = "pos-login","pos-upload","barra","qr-keys","admin-create-user","admin-update-user","admin-reset-pin","caja-online","mp-webhook","mp-cuenta"
+$funciones = "pos-login","pos-upload","barra","qr-keys","admin-create-user","admin-update-user","admin-reset-pin","admin-reset-password","caja-online","mp-webhook","mp-cuenta","pedidos"
 foreach ($f in $funciones) {
   npx supabase functions deploy $f --remote=$REF --no-verify-jwt
   if ($LASTEXITCODE -ne 0) { Write-Host "FALLO: $f" -ForegroundColor Red; break }
 }
 
-# Comprobar: las diez en ACTIVE
+# Comprobar: las doce en ACTIVE
 npx supabase functions list --remote=$REF
 
 # El JWKS de pos-login: solo la llave PÚBLICA ("kty":"RSA" y SIN "d")

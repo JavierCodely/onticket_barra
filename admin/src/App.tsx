@@ -6,6 +6,8 @@ import { LoginForm, modoDeRuta, RUTA_MODO } from "@/features/auth/LoginForm"
 import { Button } from "@/components/ui/button"
 import { crearApiCajaOnline, type ApiCajaOnline } from "@/features/caja-online/api"
 import { CajaOnlineApp } from "@/features/caja-online/CajaOnlineApp"
+import { crearApiPedidos, type ApiPedidos } from "@/features/pedidos/api"
+import { PedidosApp } from "@/features/pedidos/PedidosApp"
 import { almacenPorDefecto, type AlmacenBarra } from "@/features/barra/almacen"
 import { BarraApp, type OpcionesCrearMotor } from "@/features/barra/BarraApp"
 import { entrarBarra, type SesionAbierta } from "@/features/barra/entrar"
@@ -24,6 +26,8 @@ type Props = {
   crearMotor?: (o: OpcionesCrearMotor) => Promise<MotorBarra>
   // Caja online (CLAUDE.md, reglas 48 a 56). Se inyecta en las pruebas.
   apiCajaOnline?: ApiCajaOnline
+  // Pedidos (archivo 38). Se inyecta en las pruebas.
+  apiPedidos?: ApiPedidos
 }
 
 const configPorDefecto: ConfigLogin = { supabaseUrl, publishableKey: supabasePublishableKey }
@@ -37,6 +41,7 @@ export default function App({
   configBarra = configPorDefecto,
   crearMotor = motorPorDefecto,
   apiCajaOnline,
+  apiPedidos,
 }: Props) {
   const apiCaja = useMemo(
     () =>
@@ -50,6 +55,20 @@ export default function App({
         : null),
     [apiCajaOnline, client, configBarra],
   )
+  const apiPed = useMemo(
+    () =>
+      apiPedidos ??
+      (client
+        ? crearApiPedidos({
+            supabaseUrl: configBarra.supabaseUrl,
+            publishableKey: configBarra.publishableKey,
+            token: async () => (await client.auth.getSession()).data.session?.access_token ?? null,
+          })
+        : null),
+    [apiPedidos, client, configBarra],
+  )
+  // La sesion no es de una caja (Caja online o Cajero Movil): es Pedidos.
+  const [pedidosDe, setPedidosDe] = useState<string | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [listo, setListo] = useState(false)
   const [almacen] = useState<AlmacenBarra>(() => almacenBarra ?? almacenPorDefecto())
@@ -165,7 +184,7 @@ export default function App({
                     <Button className="min-h-11" onClick={() => setIntento((n) => n + 1)}>
                       Reintentar
                     </Button>
-                    <Button variant="outline" className="min-h-11" onClick={() => void client.auth.signOut()}>
+                    <Button variant="outline" className="min-h-11" onClick={() => void client.auth.signOut({ scope: "local" })}>
                       Cerrar sesión
                     </Button>
                   </span>
@@ -180,17 +199,25 @@ export default function App({
     )
   }
 
-  // Caja online: con sesion de Supabase Auth, pero nunca el panel.
+  // Caja online, Cajero Movil o Pedidos: con sesion de Supabase Auth, pero
+  // nunca el panel. Primero se prueba la caja; si caja-online dice que no es
+  // una caja, es Pedidos (si tampoco, Pedidos muestra "Sesion vencida").
   if (client && session && seccion === "caja" && apiCaja) {
+    const salir = async () => {
+      setPedidosDe(null)
+      await client.auth.signOut({ scope: "local" })
+      window.location.hash = "#/caja-online"
+    }
+    if (pedidosDe === session.user.id && apiPed) {
+      return (
+        <ThemeProvider>
+          <PedidosApp api={apiPed} onSalir={salir} />
+        </ThemeProvider>
+      )
+    }
     return (
       <ThemeProvider>
-        <CajaOnlineApp
-          api={apiCaja}
-          onSalir={async () => {
-            await client.auth.signOut()
-            window.location.hash = "#/caja-online"
-          }}
-        />
+        <CajaOnlineApp api={apiCaja} onSalir={salir} onNoEsCaja={() => setPedidosDe(session.user.id)} />
       </ThemeProvider>
     )
   }

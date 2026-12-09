@@ -100,6 +100,59 @@ describe("Personal: Caja online", () => {
   })
 })
 
+describe("Personal: Cajero Movil y Pedidos (archivo 38)", () => {
+  it("alta con email y contrasena; el Cajero Movil se asigna a una caja y Pedidos a una barra", async () => {
+    for (const [role, nombre] of [
+      ["cashier_mobile", "Marta"],
+      ["orders", "Paula"],
+    ] as const) {
+      const fila = { id: `u-${role}`, full_name: nombre, role, active: true, username: null, email: `${role}@club.com` }
+      const falso = cliente({ "fn:admin-create-user": [{ data: fila, error: null }] })
+      const { unmount } = render(<PersonalPage client={falso.client} clubId={CLUB} />)
+      await userEvent.click(await screen.findByRole("button", { name: "Nuevo personal" }))
+      await userEvent.type(screen.getByLabelText("Nombre"), nombre)
+      await userEvent.selectOptions(screen.getByLabelText("Rol"), role)
+      expect(screen.queryByLabelText("PIN (6 a 12 letras o números)")).not.toBeInTheDocument()
+      await userEvent.type(screen.getByLabelText("Email"), `${role}@club.com`)
+      await userEvent.type(screen.getByLabelText("Contraseña inicial"), "clave-larga-1")
+      await userEvent.click(screen.getByRole("button", { name: "Crear" }))
+      expect(await screen.findByText(nombre)).toBeInTheDocument()
+      expect(falso.invocaciones[0]).toEqual({
+        nombre: "admin-create-user",
+        body: { club_id: CLUB, full_name: nombre, role, email: `${role}@club.com`, password: "clave-larga-1" },
+      })
+      unmount()
+    }
+  })
+
+  it("editar: rol fijo; Cajero Movil elige caja y Pedidos elige barra", async () => {
+    const MARTA = { id: "u9", full_name: "Marta", role: "cashier_mobile", active: true, username: null, email: "m@club.com" }
+    const PAULA = { id: "u10", full_name: "Paula", role: "orders", active: true, username: null, email: "p@club.com" }
+    const falso = crearClienteFalso(SESION_DE_PRUEBA, {
+      users: [{ data: [MARTA, PAULA], error: null }],
+      cash_registers: [{ data: [CAJA1, CAJA2], error: null }],
+      inventory_locations: [{ data: [BARRA], error: null }],
+      staff_assignments: [{ data: [], error: null }],
+    })
+    render(<PersonalPage client={falso.client} clubId={CLUB} />)
+    const filaMarta = (await screen.findByText("Marta")).closest("tr") as HTMLElement
+    expect(within(filaMarta).getByText("Cajero Móvil (mesas)")).toBeInTheDocument()
+    expect(within(screen.getByText("Paula").closest("tr") as HTMLElement).getByText("Pedidos (mesas)")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Editar Marta" }))
+    let dialogo = await screen.findByRole("dialog")
+    expect(within(dialogo).queryByLabelText("Rol")).not.toBeInTheDocument()
+    expect(within(within(dialogo).getByLabelText("Caja asignada")).getAllByRole("option").map((o) => o.textContent)).toContain(
+      "Caja 2",
+    )
+    await userEvent.keyboard("{Escape}")
+    await userEvent.click(screen.getByRole("button", { name: "Editar Paula" }))
+    dialogo = await screen.findByRole("dialog")
+    expect(
+      within(within(dialogo).getByLabelText("Barra asignada")).getAllByRole("option").map((o) => o.textContent),
+    ).toContain("Barra principal")
+  })
+})
+
 describe("Personal: Caja RRPP", () => {
   it("la lista muestra el rol como 'Caja RRPP' y su caja asignada", async () => {
     const falso = cliente()
@@ -124,6 +177,8 @@ describe("Personal: Caja RRPP", () => {
       "Barra",
       "Caja online (Mercado Pago)",
       "Caja online RRPP (Mercado Pago)",
+      "Cajero Móvil (mesas)",
+      "Pedidos (mesas)",
       "Encargado (panel web)",
     ])
 

@@ -1,7 +1,8 @@
 // Modal de cobro de la Caja online: Efectivo, Mercado Pago o Mixto.
 //   * Efectivo: total arriba, "Paga con" y, si da de mas, el vuelto.
 //   * Mercado Pago: todo por QR.
-//   * Mixto: una parte en efectivo y el resto por QR.
+//   * Mixto: una parte en efectivo y el resto por QR; "Paga con" opcional
+//     para la parte en efectivo (vuelto).
 // Se confirma manteniendo apretado Cobrar (BotonMantener).
 
 import { useState } from "react"
@@ -39,12 +40,14 @@ export function CobrarDialog({
   const [metodo, setMetodo] = useState<Metodo | null>(null)
   const [pagaCon, setPagaCon] = useState("")
   const [parteEfectivo, setParteEfectivo] = useState("")
+  const [pagaConMixto, setPagaConMixto] = useState("")
 
   function cerrar() {
     if (enviando) return
     setMetodo(null)
     setPagaCon("")
     setParteEfectivo("")
+    setPagaConMixto("")
     onCerrar()
   }
 
@@ -141,7 +144,10 @@ export function CobrarDialog({
     )
   } else {
     const r = repartir(total, parteEfectivo)
-    const valido = r.ok && r.efectivo > 0 && r.mercadopago > 0
+    // Paga con (opcional) contra la parte en efectivo: vacio = monto justo.
+    const vm = r.ok && r.efectivo > 0 ? vuelto(deCentavos(r.efectivo), pagaConMixto) : null
+    const pagaConOk = vm === null || vm.estado === "vacio" || vm.estado === "justo" || vm.estado === "vuelto"
+    const valido = r.ok && r.efectivo > 0 && r.mercadopago > 0 && pagaConOk
     contenido = (
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
@@ -175,11 +181,40 @@ export function CobrarDialog({
         ) : (
           <p className="text-sm text-destructive">{r.error}</p>
         )}
+        {r.ok && r.efectivo > 0 && r.mercadopago > 0 && (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="paga-con-mixto">Paga con (opcional)</Label>
+            <Input
+              id="paga-con-mixto"
+              inputMode="decimal"
+              placeholder={deCentavos(r.efectivo).replace(/\.00$/, "")}
+              value={pagaConMixto}
+              onChange={(e) => setPagaConMixto(e.target.value)}
+              className="min-h-12 text-lg tabular-nums"
+            />
+          </div>
+        )}
+        {vm?.estado === "falta" && (
+          <p className="text-sm font-medium text-destructive" role="status">
+            Falta {formatearMonto(deCentavos(vm.centavos))} de la parte en efectivo
+          </p>
+        )}
+        {vm?.estado === "invalido" && (
+          <p className="text-sm text-destructive" role="status">
+            Escribí el monto (por ejemplo 20000 o 20.000).
+          </p>
+        )}
+        {vm?.estado === "vuelto" && (
+          <div className="rounded-lg bg-muted p-3 text-center" role="status" aria-label="Vuelto">
+            <p className="text-sm text-muted-foreground">Vuelto</p>
+            <p className="text-3xl font-bold tabular-nums">{formatearMonto(deCentavos(vm.centavos))}</p>
+          </div>
+        )}
         <BotonMantener
           ms={mantenerMs}
           disabled={!valido}
           cargando={enviando}
-          onConfirmar={() => r.ok && onCobrar(r.efectivo, 0)}
+          onConfirmar={() => r.ok && onCobrar(r.efectivo, vm?.estado === "vuelto" ? vm.centavos : 0)}
         >
           <QrCode className="size-5" aria-hidden /> Cobrar con QR
         </BotonMantener>

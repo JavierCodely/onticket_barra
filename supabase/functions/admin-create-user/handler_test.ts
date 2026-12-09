@@ -183,6 +183,19 @@ Deno.test("crea una Caja online RRPP: email y contrasena de Auth, sin usuario ni
   assertEquals([reg.filas[0].pin_hash, reg.filas[0].username], [undefined, undefined])
 })
 
+Deno.test("crea un Cajero Movil y un Pedidos: email y contrasena de Auth, sin usuario ni PIN", async () => {
+  for (const role of ["cashier_mobile", "orders"]) {
+    const { handler, reg } = armar()
+    const res = await handler(
+      pedido({ club_id: CLUB, full_name: "Marta", role, email: `${role}@club.com`, password: "clave-larga-1" }),
+    )
+    assertEquals(res.status, 201, role)
+    assertEquals(reg.authCreados, [`${role}@club.com`])
+    assertEquals(reg.filas[0].role, role)
+    assertEquals([reg.filas[0].pin_hash, reg.filas[0].username], [undefined, undefined])
+  }
+})
+
 Deno.test("si falla la fila del encargado, borra el usuario de Auth (sin huerfanos)", async () => {
   const { handler, reg } = armar({
     insertarUsuario: () =>

@@ -124,6 +124,7 @@ Lo hace **solo el administrador** de la plataforma que creó el club (el encarga
 1. **Cajas/Barras:** en cada caja que cobre con QR, tocá **Activar cobro con QR** (paso 3), o escribí en **Caja de Mercado Pago** el `external_id` creado a mano y tocá **Guardar**. **Verificar** consulta si esa caja existe en la cuenta conectada.
 2. **Personal → Nuevo personal → Rol "Caja online (Mercado Pago)"** con email y contraseña. Después, **Editar → Caja asignada**. Sin caja asignada no puede cobrar.
 3. La persona entra desde el login en modo **Caja online** (`#/caja-online`), en un celular o tableta. Nunca ve el panel.
+4. **Cajero Móvil (mesas):** varios pueden compartir una caja (por ejemplo "Caja Mesas"). Cobran con la caja de Mercado Pago de esa caja, como la Caja online: Mercado Pago muestra de a un QR por caja, así que mientras uno tiene un QR pendiente el otro espera (en efectivo cobran a la vez). Para que cobren con QR a la vez, creá una caja de Onticket para cada uno.
 
 Para cobrar tiene que haber una **noche iniciada**.
 

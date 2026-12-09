@@ -16,6 +16,7 @@ const HEINEKEN = "40000000-0000-0000-0000-000000000002"
 
 const CTX: ContextoCaja = {
   rrpp: true,
+  movil: false,
   persona: "Rita",
   club: "Club A",
   caja: "Caja 1",
@@ -50,6 +51,9 @@ function cobro(extra: Partial<Cobro> = {}): Cobro {
 // Cotiza como la base: sin beneficio 7000 c/u; con % o precio fijo.
 function apiFalsa(cambios: Partial<ApiCajaOnline> = {}): ApiCajaOnline {
   return {
+    mesas: vi.fn(() => Promise.resolve([])),
+    reservar: vi.fn(() => Promise.resolve([])),
+    cancelarReserva: vi.fn(() => Promise.resolve([])),
     contexto: vi.fn(() => Promise.resolve(CTX)),
     cotizar: vi.fn((items: { product_id: string; quantity: number }[], rrpp?: BeneficioRrpp | null) => {
       const lista = items.reduce((s, i) => s + i.quantity * 7000, 0)

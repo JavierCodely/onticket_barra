@@ -32,7 +32,7 @@ Deno.test("cashier_rrpp: mismas reglas del PIN y del usuario que un cajero", () 
 Deno.test("el mensaje de rol invalido lista los cinco roles", () => {
   const r = validarPedido({ club_id: CLUB, full_name: "X", role: "rrpp", username: "xxx", pin: "482913" })
   assert(!r.ok)
-  assertEquals(r.errores.role, "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online, cashier_online_rrpp o club_admin.")
+  assertEquals(r.errores.role, "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online, cashier_online_rrpp, cashier_mobile, orders o club_admin.")
 })
 
 Deno.test("acepta un encargado (club_admin) con email y contrasena", () => {

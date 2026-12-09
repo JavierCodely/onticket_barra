@@ -2,6 +2,8 @@
 // (archivo 29; CLAUDE.md reglas 48 a 56).
 //
 // POST { accion, ... } con la sesion de Supabase Auth (email y contrasena).
+// Tambien el Cajero Movil (cashier_mobile, archivo 38): vende mesas del plano
+// y cobra pedidos de mesas con el inicio de consumicion (accion mesas).
 // Solo una persona con rol cashier_online o cashier_online_rrpp (archivo 33:
 // free y descuento sobre todo el carrito; con impuestos desde el archivo 34), activa y con una caja activa
 // asignada: club, caja y barra salen de la base, nunca del pedido.
@@ -11,7 +13,9 @@
 //   cobrar    crea el cobro; si hay parte de MP crea la orden QR (idempotente por id)
 //   estado    lee la orden en Mercado Pago y la aplica (respaldo del webhook)
 //   cancelar  cancela la orden en MP y el cobro (si MP ya cobro, queda aprobado)
-//   cobros    los de la noche en esta caja
+//   cobros    los de la noche en esta caja (y los de mesas para la proxima noche)
+//   reservar  {id, mesa, cliente, telefono}: reserva una mesa sin cobrar (Cajero Movil)
+//   cancelar_reserva {reserva, motivo}: cancela una reserva sin cobrar
 //
 // 200 ok; 400 pedido mal armado; 401 sin sesion o no es Caja online activa;
 // 404 cobro que no es suyo; 422 regla de negocio (mensaje para la persona);
@@ -19,20 +23,31 @@
 import { codigoError } from "../_shared/db.ts"
 import { conErrorInterno, corsHeaders, json, tokenBearer } from "../_shared/http.ts"
 import { centavos, type ClienteMP, ErrorMP, MINIMO_QR_CENTAVOS, type OrdenMP } from "../_shared/mercadopago.ts"
-import type { BeneficioRrpp, Cajero, Cobro, ItemPedido } from "./consultas.ts"
+import type { BeneficioRrpp, Cajero, Cobro, ItemPedido, Mesa, Movil } from "./consultas.ts"
 import { validarPedido } from "./validar.ts"
 
 export type Dependencias = {
   usuarioDelToken: (token: string) => Promise<string | null>
   cajero: (authUserId: string) => Promise<Cajero | null>
   contexto: (c: Cajero) => Promise<Record<string, unknown>>
-  cotizar: (c: Cajero, items: ItemPedido[], rrpp: BeneficioRrpp | null) => Promise<unknown>
-  crearCobro: (c: Cajero, id: string, items: ItemPedido[], efectivo: string, rrpp: BeneficioRrpp | null) => Promise<Cobro>
+  cotizar: (c: Cajero, items: ItemPedido[], rrpp: BeneficioRrpp | null, reserva: string | null) => Promise<unknown>
+  crearCobro: (
+    c: Cajero,
+    id: string,
+    items: ItemPedido[],
+    efectivo: string,
+    rrpp: BeneficioRrpp | null,
+    movil: Movil | null,
+    pagaCon: string | null,
+  ) => Promise<Cobro>
   leerCobro: (c: Cajero, id: string) => Promise<Cobro | null>
   adjuntarOrden: (c: Cajero, id: string, orden: string, qr: string | null) => Promise<Cobro>
   aplicarOrden: (clubId: string, orden: OrdenMP) => Promise<Cobro | null>
   cancelarCobro: (c: Cajero, id: string) => Promise<Cobro>
   cobros: (c: Cajero) => Promise<Cobro[]>
+  mesas: (c: Cajero) => Promise<Mesa[]>
+  reservar: (c: Cajero, id: string, mesa: string, cliente: string, telefono: string | null) => Promise<void>
+  cancelarReserva: (c: Cajero, reserva: string, motivo: string) => Promise<void>
   tokenMP: (clubId: string) => Promise<string | null>
   mp: (token: string) => ClienteMP
   origen?: string
@@ -106,13 +121,15 @@ export function crearHandler(deps: Dependencias) {
     items: ItemPedido[],
     efectivo: string,
     rrpp: BeneficioRrpp | null,
+    movil: Movil | null,
+    pagaCon: string | null,
   ): Promise<Cobro> {
     // El token de Mercado Pago se pide a la vez que se crea el cobro (si el
     // cobro tiene parte por QR no hay que esperarlo despues). Si no hace
     // falta, se descarta.
     const tokenAdelantado = deps.tokenMP(c.clubId)
     tokenAdelantado.catch(() => {})
-    const cobro = await deps.crearCobro(c, id, items, efectivo, rrpp)
+    const cobro = await deps.crearCobro(c, id, items, efectivo, rrpp, movil, pagaCon)
     // Solo efectivo (ya aprobado), cerrado, o reintento con la orden ya creada.
     if (cobro.estado !== "pending" || cobro.orden) return cobro
     if ((centavos(cobro.mercadopago) ?? 0) < MINIMO_QR_CENTAVOS) {
@@ -129,7 +146,7 @@ export function crearHandler(deps: Dependencias) {
         id: cobro.id,
         monto: cobro.mercadopago,
         posExterno: cobro.posMp ?? "",
-        descripcion: `${c.club} - ${c.caja}`,
+        descripcion: cobro.mesa === null ? `${c.club} - ${c.caja}` : `${c.club} - Mesa ${cobro.mesa}`,
       })
     } catch (e) {
       if (!(e instanceof ErrorMP)) throw e
@@ -223,21 +240,39 @@ export function crearHandler(deps: Dependencias) {
     if ((p.accion === "cotizar" || p.accion === "cobrar") && p.rrpp && !c.esRrpp) {
       return json({ error: "Solo una Caja online RRPP da free o descuentos.", code: "no_rrpp" }, 403, cors)
     }
+    // Mesas e inicio de consumicion: solo el Cajero Movil (archivo 38). El
+    // Cajero Movil siempre cobra con una mesa (la base lo vuelve a controlar).
+    const conMesa = (p.accion === "cotizar" && p.reserva !== null) || (p.accion === "cobrar" && p.movil !== null) ||
+      p.accion === "mesas" || p.accion === "reservar" || p.accion === "cancelar_reserva"
+    if (conMesa && !c.esMovil) {
+      return json({ error: "Solo el Cajero Móvil vende mesas.", code: "no_movil" }, 403, cors)
+    }
+    if (p.accion === "cobrar" && c.esMovil && p.movil === null) {
+      return json({ error: "Elegí una mesa: para venderla o para cobrarle un pedido.", code: "sin_mesa" }, 422, cors)
+    }
 
     try {
       switch (p.accion) {
         case "contexto":
           return json({ ok: true, ...(await deps.contexto(c)) }, 200, cors)
         case "cotizar":
-          return json({ ok: true, cotizacion: await deps.cotizar(c, p.items, p.rrpp) }, 200, cors)
+          return json({ ok: true, cotizacion: await deps.cotizar(c, p.items, p.rrpp, p.reserva) }, 200, cors)
         case "cobrar":
-          return json({ ok: true, cobro: await cobrar(c, p.id, p.items, p.efectivo, p.rrpp) }, 200, cors)
+          return json({ ok: true, cobro: await cobrar(c, p.id, p.items, p.efectivo, p.rrpp, p.movil, p.pagaCon) }, 200, cors)
         case "estado":
           return json({ ok: true, cobro: await estado(c, p.id) }, 200, cors)
         case "cancelar":
           return json({ ok: true, cobro: await cancelar(c, p.id) }, 200, cors)
         case "cobros":
           return json({ ok: true, cobros: await deps.cobros(c) }, 200, cors)
+        case "mesas":
+          return json({ ok: true, mesas: await deps.mesas(c) }, 200, cors)
+        case "reservar":
+          await deps.reservar(c, p.id, p.mesa, p.cliente, p.telefono)
+          return json({ ok: true, mesas: await deps.mesas(c) }, 200, cors)
+        case "cancelar_reserva":
+          await deps.cancelarReserva(c, p.reserva, p.motivo)
+          return json({ ok: true, mesas: await deps.mesas(c) }, 200, cors)
       }
     } catch (e) {
       if (e instanceof Respuesta) return json(e.cuerpo, e.status, cors)

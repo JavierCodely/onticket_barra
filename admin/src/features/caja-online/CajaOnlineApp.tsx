@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  Armchair,
   CheckCircle2,
   Gift,
   History,
@@ -24,6 +25,9 @@ import { formatearHora, formatearMonto } from "@/lib/formato"
 import {
   type ApiCajaOnline,
   type BeneficioRrpp,
+  type CobroMovil,
+  conInicio,
+  type MesaMovil,
   type Carrito,
   type Cobro,
   type ContextoCaja,
@@ -43,6 +47,8 @@ import {
 import { QrPago } from "./QrPago"
 import { CobrarDialog } from "./CobrarDialog"
 import { RrppDialog } from "./RrppDialog"
+import { faltaDe, ListaMesas, MesaDialog, nombreMesa } from "./MesasMovil"
+import { BotonMantener } from "./BotonMantener"
 import { nuevoUuid } from "@/lib/uuid"
 
 // Caja online (CLAUDE.md, reglas 48 a 56): vende como la caja pero en vez de
@@ -53,6 +59,10 @@ import { nuevoUuid } from "@/lib/uuid"
 // elige Free, Descuento % o Precio fijo para todo el carrito (con motivo).
 // Free se entrega manteniendo apretado, sin modal de pago; con descuento se
 // sigue al modal de pago con el total que cotiza la base.
+// Cajero Movil (archivo 38): la misma pantalla con la pestana Mesas. Una mesa
+// libre se vende al precio del plano; con una mesa vendida elegida, el
+// carrito es su pedido y se descuenta el inicio de consumicion (una vez por
+// cobro, lo que sobra queda para el proximo). Pedidos lo entrega en la barra.
 
 type Props = {
   api: ApiCajaOnline
@@ -66,9 +76,11 @@ type Props = {
   refrescoSinNocheMs?: number
   refrescoMs?: number
   nuevoId?: () => string
+  // La sesion no es de una caja (puede ser Pedidos): quien llama decide.
+  onNoEsCaja?: () => void
 }
 
-type Pestana = "cobrar" | "carrito" | "cobros"
+type Pestana = "mesas" | "cobrar" | "carrito" | "cobros"
 // Que se ve en Cobrar: todos los productos, una categoria ("cat:<id>",
 // "cat:sin"), solo combos o solo promociones.
 type Vista = "todas" | "combos" | "promos" | `cat:${string}`
@@ -81,6 +93,7 @@ export function CajaOnlineApp({
   refrescoSinNocheMs = 5000,
   refrescoMs = 60_000,
   nuevoId = nuevoUuid,
+  onNoEsCaja,
 }: Props) {
   const [ctx, setCtx] = useState<ContextoCaja | null>(null)
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
@@ -104,6 +117,21 @@ export function CajaOnlineApp({
   const [cobros, setCobros] = useState<Cobro[]>([])
   // Id del cobro en curso: se reusa al reintentar (no cobra dos veces).
   const idPendiente = useRef<string | null>(null)
+  // Cajero Movil: mesas del plano, la mesa vendida a la que se le cobra el
+  // pedido (con o sin el inicio) y la mesa libre que se esta vendiendo.
+  const [mesas, setMesas] = useState<MesaMovil[]>([])
+  const [cargandoMesas, setCargandoMesas] = useState(false)
+  const [errorMesas, setErrorMesas] = useState<string | null>(null)
+  const [mesaActivaId, setMesaActivaId] = useState<string | null>(null)
+  const [usarInicio, setUsarInicio] = useState(true)
+  const [mesaAVender, setMesaAVender] = useState<MesaMovil | null>(null)
+  const [ventaMesa, setVentaMesa] = useState<{ mesa: MesaMovil; cliente: string | null; monto: string | null } | null>(
+    null,
+  )
+  const [errorMesa, setErrorMesa] = useState<string | null>(null)
+  const [enviandoMesa, setEnviandoMesa] = useState(false)
+  const movil = ctx?.movil === true
+  const mesaActiva = mesas.find((m) => m.id === mesaActivaId && m.reserva !== null && m.nocheAbierta) ?? null
 
   const manejar = useCallback((e: unknown, fallback: string) => {
     if (e instanceof SesionVencida) setVencida(true)
@@ -115,16 +143,40 @@ export function CajaOnlineApp({
     try {
       const c = await api.contexto()
       setCtx(c)
+      if (c.movil) setPestana((p) => (p === "cobrar" ? "mesas" : p))
       if (c.pendiente) setCobro(await api.estado(c.pendiente))
     } catch (e) {
-      if (e instanceof SesionVencida) setVencida(true)
+      if (e instanceof SesionVencida && onNoEsCaja) onNoEsCaja()
+      else if (e instanceof SesionVencida) setVencida(true)
       else setErrorCarga(e instanceof Error ? e.message : "No se pudo cargar la caja.")
     }
-  }, [api])
+  }, [api, onNoEsCaja])
 
   useEffect(() => {
     void cargar()
   }, [cargar])
+
+  const cargarMesas = useCallback(async () => {
+    setCargandoMesas(true)
+    try {
+      setMesas(await api.mesas())
+      setErrorMesas(null)
+    } catch (e) {
+      if (e instanceof SesionVencida) setVencida(true)
+      else setErrorMesas(e instanceof Error ? e.message : "No se pudieron leer las mesas.")
+    } finally {
+      setCargandoMesas(false)
+    }
+  }, [api])
+
+  // Mesas: al entrar y cada 15 s mientras se miran (otro Cajero Movil vende o cobra).
+  useEffect(() => {
+    if (!movil) return
+    void cargarMesas()
+    if (pestana !== "mesas") return
+    const t = setInterval(() => void cargarMesas(), 15_000)
+    return () => clearInterval(t)
+  }, [movil, pestana, cargarMesas])
 
   // Vuelve a leer la caja sola: sin noche cada pocos segundos (al iniciarla
   // el encargado, se puede cobrar sin recargar), con noche cada minuto
@@ -171,9 +223,9 @@ export function CajaOnlineApp({
     }
     let activo = true
     setCotizando(true)
+    const reserva = movil ? (mesaActiva?.reserva ?? null) : null
     const t = setTimeout(() => {
-      api
-        .cotizar(items)
+      ;(reserva ? api.cotizar(items, null, reserva) : api.cotizar(items))
         .then((q) => activo && setCotizacion(q))
         .catch((e) => activo && manejar(e, "No se pudo calcular el total."))
         .finally(() => activo && setCotizando(false))
@@ -182,7 +234,7 @@ export function CajaOnlineApp({
       activo = false
       clearTimeout(t)
     }
-  }, [api, carrito, manejar])
+  }, [api, carrito, manejar, movil, mesaActiva?.reserva])
 
   // Mientras se espera el pago, se consulta el estado (el webhook es lo
   // primero; esto es el respaldo y lo que ve la caja).
@@ -280,11 +332,29 @@ export function CajaOnlineApp({
 
   // Total del cobro: el del beneficio RRPP elegido o el de la cotizacion comun.
   const cotizacionCobro = beneficio?.cotizacion ?? cotizacion
+  // Cajero Movil: lo que se descuenta del inicio y lo que queda por pagar.
+  const saldoMesa = cotizacion?.saldoInicio ?? mesaActiva?.saldo ?? null
+  const inicio = conInicio(cotizacion?.total ?? "0", saldoMesa, usarInicio)
+  // Lo que se cobra en el modal: el precio de la mesa, lo que queda del pedido o el total.
+  const totalModal = ventaMesa
+    ? (ventaMesa.monto ?? (ventaMesa.mesa.estado === "free" ? (ventaMesa.mesa.precio ?? "0") : faltaDe(ventaMesa.mesa)))
+    : movil
+      ? deCentavos(inicio.aPagar)
+      : (cotizacionCobro?.total ?? null)
 
   async function cobrar(efectivoC: number, vueltoC: number, rrpp: BeneficioRrpp | null = beneficio?.rrpp ?? null) {
     const esFree = rrpp?.tipo === "free"
-    if (!cotizacionCobro && !esFree) return
-    const mp = esFree || !cotizacionCobro ? 0 : (aCentavos(cotizacionCobro.total) ?? 0) - efectivoC
+    if (!totalModal && !esFree) return
+    const mov: CobroMovil | null = ventaMesa
+      ? { mesa: { id: ventaMesa.mesa.id, cliente: ventaMesa.cliente, ...(ventaMesa.monto ? { monto: ventaMesa.monto } : {}) } }
+      : movil && mesaActiva?.reserva
+        ? { consumo: { reserva: mesaActiva.reserva, usar: usarInicio } }
+        : null
+    if (movil && !mov) {
+      setError("Elegí una mesa vendida en Mesas para cobrarle el pedido.")
+      return
+    }
+    const mp = esFree || !totalModal ? 0 : (aCentavos(totalModal) ?? 0) - efectivoC
     if (mp > 0 && !mpListo) {
       setError("Mercado Pago no está configurado para esta caja: solo se puede cobrar en efectivo.")
       return
@@ -292,14 +362,20 @@ export function CajaOnlineApp({
     setError(null)
     setEnviando(true)
     try {
-      const clave = `${efectivoC}|${JSON.stringify(rrpp)}`
+      const clave = `${efectivoC}|${vueltoC}|${JSON.stringify(rrpp)}|${JSON.stringify(mov)}`
       if (efectivoPendiente.current !== clave) idPendiente.current = null
       const id = idPendiente.current ?? nuevoId()
       idPendiente.current = id
       efectivoPendiente.current = clave
-      const c = rrpp
-        ? await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC), rrpp)
-        : await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC))
+      // Con vuelto se manda con cuanto pago el cliente: el panel lo ve en Ventas.
+      const pagaCon = vueltoC > 0 && efectivoC > 0 ? deCentavos(efectivoC + vueltoC) : null
+      const c = pagaCon
+        ? await api.cobrar(id, ventaMesa ? [] : itemsDe(carrito), deCentavos(efectivoC), mov ? null : rrpp, mov, pagaCon)
+        : mov
+        ? await api.cobrar(id, ventaMesa ? [] : itemsDe(carrito), deCentavos(efectivoC), null, mov)
+        : rrpp
+          ? await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC), rrpp)
+          : await api.cobrar(id, itemsDe(carrito), deCentavos(efectivoC))
       setVueltoCobro(vueltoC)
       setModalCobro(false)
       setModalRrpp(false)
@@ -330,16 +406,53 @@ export function CajaOnlineApp({
 
   function nuevoCobro() {
     const aprobado = cobro?.estado === "approved"
+    const eraMesa = cobro?.tipo === "table"
     setVueltoCobro(0)
     releer()
     setCobro(null)
     setError(null)
     setBeneficio(null)
+    if (movil) {
+      void cargarMesas()
+      // La mesa recien vendida queda elegida para cobrarle sus pedidos.
+      if (eraMesa && aprobado && ventaMesa && ventaMesa.mesa.nocheAbierta) setMesaActivaId(ventaMesa.mesa.id)
+      setVentaMesa(null)
+      setUsarInicio(true)
+    }
     if (aprobado) {
-      setCarrito({})
-      setPestana("cobrar")
+      if (!eraMesa) setCarrito({})
+      setPestana(movil ? "mesas" : "cobrar")
     }
     idPendiente.current = null
+  }
+
+  // Cajero Movil: tocar una mesa vendida (con la noche abierta) la elige para
+  // el pedido; cualquier otra abre su ficha (reservar, vender, senar, cobrar
+  // lo que falta o cancelar).
+  function elegirMesa(m: MesaMovil) {
+    setError(null)
+    setErrorMesa(null)
+    if (m.estado === "sold" && m.nocheAbierta) elegirParaPedido(m)
+    else setMesaAVender(m)
+  }
+  function elegirParaPedido(m: MesaMovil) {
+    setMesaAVender(null)
+    setMesaActivaId(m.id)
+    setUsarInicio(true)
+    setPestana("cobrar")
+  }
+  async function accionMesa(hacer: () => Promise<MesaMovil[]>) {
+    setEnviandoMesa(true)
+    setErrorMesa(null)
+    try {
+      setMesas(await hacer())
+      setMesaAVender(null)
+    } catch (e) {
+      if (e instanceof RechazoCaja) setErrorMesa(e.message)
+      else manejar(e, "No se pudo guardar la reserva.")
+    } finally {
+      setEnviandoMesa(false)
+    }
   }
 
   if (vencida) {
@@ -348,7 +461,8 @@ export function CajaOnlineApp({
         <Alert variant="destructive">
           <AlertTitle>Sesión vencida</AlertTitle>
           <AlertDescription>
-            Tu sesión venció, o esta cuenta no es una Caja online activa con una caja asignada. Volvé a entrar.
+            Tu sesión venció, o esta cuenta no es una Caja online o un Cajero Móvil activo con una caja asignada.
+            Volvé a entrar.
           </AlertDescription>
         </Alert>
         <Button onClick={onSalir} className="min-h-11">
@@ -401,12 +515,21 @@ export function CajaOnlineApp({
       </header>
 
       <main className="flex flex-1 flex-col gap-3 px-4 py-3 pb-40">
-        {!ctx.noche_abierta && (
-          <Alert variant="destructive">
-            <AlertTitle>No hay una noche iniciada</AlertTitle>
-            <AlertDescription>Sin noche no se puede cobrar. Pedile al encargado que la inicie.</AlertDescription>
-          </Alert>
-        )}
+        {!ctx.noche_abierta &&
+          (movil ? (
+            <Alert>
+              <AlertTitle>Todavía no se inició la noche</AlertTitle>
+              <AlertDescription>
+                Podés reservar, señar y vender mesas para la próxima noche. Los pedidos se cobran cuando el encargado
+                la inicie.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <Alert variant="destructive">
+              <AlertTitle>No hay una noche iniciada</AlertTitle>
+              <AlertDescription>Sin noche no se puede cobrar. Pedile al encargado que la inicie.</AlertDescription>
+            </Alert>
+          ))}
         {!mpListo && (
           <Alert>
             <AlertTitle>Mercado Pago no está listo</AlertTitle>
@@ -423,6 +546,40 @@ export function CajaOnlineApp({
           <Alert variant="destructive" role="alert">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
+        )}
+
+        {movil && !cobro && pestana !== "mesas" && pestana !== "cobros" && (
+          <div
+            role="status"
+            aria-label="Mesa del pedido"
+            className="flex items-center gap-2 rounded-lg border-2 border-primary/40 bg-primary/10 p-2 text-sm"
+          >
+            <Armchair className="size-5 shrink-0" aria-hidden />
+            {mesaActiva ? (
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">Pedido para {nombreMesa(mesaActiva)}</span>
+                {Number(mesaActiva.inicio ?? 0) > 0 && (
+                  <span className="text-xs tabular-nums">Saldo del inicio: {formatearMonto(saldoMesa ?? "0")}</span>
+                )}
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1">Elegí una mesa vendida en Mesas para cobrarle un pedido.</span>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setPestana("mesas")} className="min-h-10 shrink-0">
+              {mesaActiva ? "Cambiar" : "Mesas"}
+            </Button>
+          </div>
+        )}
+
+        {pestana === "mesas" && !cobro && (
+          <ListaMesas
+            mesas={mesas}
+            cargando={cargandoMesas}
+            error={errorMesas}
+            activa={mesaActivaId}
+            onActualizar={() => void cargarMesas()}
+            onElegir={elegirMesa}
+          />
         )}
 
         {pestana !== "cobros" && cobro && (
@@ -597,10 +754,14 @@ export function CajaOnlineApp({
                   <div className="min-w-0">
                     <p className="font-medium">
                       {formatearHora(c.creado)}{" "}
+                      {c.mesa != null && <span>· Mesa {c.mesa} </span>}
                       {c.ticket && <span className="text-muted-foreground">· {c.ticket}</span>}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {c.lineas.map((l) => `${l.cantidad} ${l.nombre}`).join(", ")}
+                      {c.tipo === "table"
+                        ? "Cobro de la mesa"
+                        : c.lineas.map((l) => `${l.cantidad} ${l.nombre}`).join(", ")}
+                      {Number(c.inicio ?? 0) > 0 && ` · inicio ${formatearMonto(c.inicio!)}`}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
@@ -648,12 +809,39 @@ export function CajaOnlineApp({
         />
       )}
 
-      {cotizacionCobro && (
+      <MesaDialog
+        mesa={mesaAVender}
+        enviando={enviandoMesa}
+        error={errorMesa}
+        onCerrar={() => {
+          setMesaAVender(null)
+          setErrorMesa(null)
+        }}
+        onCobrar={(cliente, monto) => {
+          if (!mesaAVender) return
+          setVentaMesa({ mesa: mesaAVender, cliente, monto })
+          setMesaAVender(null)
+          setError(null)
+          idPendiente.current = null
+          setModalCobro(true)
+        }}
+        onReservar={(cliente, telefono) => {
+          const m = mesaAVender
+          if (m) void accionMesa(() => api.reservar(nuevoId(), m.id, cliente, telefono))
+        }}
+        onCancelarReserva={(motivo) => {
+          const r = mesaAVender?.reserva
+          if (r) void accionMesa(() => api.cancelarReserva(r, motivo))
+        }}
+        onPedido={() => mesaAVender && elegirParaPedido(mesaAVender)}
+      />
+
+      {totalModal && (
         <CobrarDialog
-          // Otro total (beneficio RRPP) = el modal arranca de cero
-          key={cotizacionCobro.total}
+          // Otro total (beneficio RRPP, otra mesa) = el modal arranca de cero
+          key={`${totalModal}|${ventaMesa?.mesa.id ?? ""}`}
           abierto={modalCobro && !cobro}
-          total={cotizacionCobro.total}
+          total={totalModal}
           mpListo={mpListo}
           enviando={enviando}
           error={modalCobro ? error : null}
@@ -661,6 +849,7 @@ export function CajaOnlineApp({
           onCerrar={() => {
             setModalCobro(false)
             setBeneficio(null)
+            setVentaMesa(null)
             setError(null)
           }}
           onCobrar={(ef, v) => void cobrar(ef, v)}
@@ -668,8 +857,62 @@ export function CajaOnlineApp({
       )}
 
       <div className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-md bg-background">
-        {pestana !== "cobros" && !cobro && unidades > 0 && (
+        {pestana !== "cobros" && pestana !== "mesas" && !cobro && unidades > 0 && (
           <div aria-label="Total y cobro" role="region" className="flex flex-col gap-1 border-t px-4 py-2">
+            {movil && mesaActiva && Number(saldoMesa ?? 0) > 0 && (
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  aria-label="Usar el inicio de consumición"
+                  checked={usarInicio}
+                  onChange={(e) => setUsarInicio(e.target.checked)}
+                  className="size-5 accent-primary"
+                />
+                <span className="flex-1">Usar el inicio de consumición</span>
+                {usarInicio && cotizacion && (
+                  <span className="tabular-nums text-primary">−{formatearMonto(deCentavos(inicio.inicio))}</span>
+                )}
+              </label>
+            )}
+            {movil ? (
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">
+                    {mesaActiva && inicio.inicio > 0 && cotizacion
+                      ? `Total ${formatearMonto(cotizacion.total)} · a pagar`
+                      : "Total"}
+                  </p>
+                  <p className="numero-display truncate text-2xl font-bold" data-testid="total">
+                    {cotizando || !cotizacion ? "…" : formatearMonto(deCentavos(inicio.aPagar))}
+                  </p>
+                </div>
+                {cotizacion && inicio.aPagar === 0 && mesaActiva ? (
+                  <div className="w-44 shrink-0">
+                    <BotonMantener
+                      ms={mantenerMs}
+                      onConfirmar={() => void cobrar(0, 0)}
+                      disabled={enviando || cotizando || !ctx.noche_abierta}
+                      cargando={enviando}
+                    >
+                      Cobrar con el inicio
+                    </BotonMantener>
+                  </div>
+                ) : (
+                  <Button
+                    onClick={() => {
+                      setError(null)
+                      setVentaMesa(null)
+                      setModalCobro(true)
+                    }}
+                    disabled={enviando || cotizando || !cotizacion || !ctx.noche_abierta || !mesaActiva}
+                    className="min-h-12 shrink-0 px-6 text-base"
+                  >
+                    <Wallet />
+                    Cobrar
+                  </Button>
+                )}
+              </div>
+            ) : (
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">Total</p>
@@ -690,12 +933,14 @@ export function CajaOnlineApp({
                 Cobrar
               </Button>
             </div>
+            )}
           </div>
         )}
-        <nav aria-label="Secciones" className="grid grid-cols-3 border-t">
+        <nav aria-label="Secciones" className={movil ? "grid grid-cols-4 border-t" : "grid grid-cols-3 border-t"}>
           {(
             [
-              ["cobrar", "Cobrar", QrCode],
+              ...(movil ? ([["mesas", "Mesas", Armchair]] as const) : []),
+              ["cobrar", movil ? "Pedido" : "Cobrar", QrCode],
               ["carrito", "Carrito", ShoppingCart],
               ["cobros", "Cobros", History],
             ] as const
@@ -922,12 +1167,29 @@ function PantallaCobro({
         ) : (
           <CheckCircle2 className="size-12 text-green-600" />
         )}
-        <p className="text-2xl font-bold">{cobro.rrpp === "free" ? "Free · Entregá" : "Pagado · Entregá"}</p>
+        <p className="text-2xl font-bold">
+          {cobro.tipo === "table"
+            ? `Mesa ${cobro.mesa ?? ""} · cobrado`
+            : cobro.mesa != null
+              ? `Pagado · Mesa ${cobro.mesa}`
+              : cobro.rrpp === "free"
+                ? "Free · Entregá"
+                : "Pagado · Entregá"}
+        </p>
+        {cobro.mesa != null && cobro.tipo !== "table" && (
+          <p className="text-sm">El pedido le llega a la barra (Pedidos lo entrega).</p>
+        )}
+        {Number(cobro.inicio ?? 0) > 0 && (
+          <p className="text-sm tabular-nums">Del inicio de consumición: {formatearMonto(cobro.inicio!)}</p>
+        )}
         <p className="tabular-nums">
           {formatearMonto(cobro.total)}
           {cobro.ticket && <span className="text-muted-foreground"> · {cobro.ticket}</span>}
         </p>
         {mixto && <p className="text-sm">Cobrá {formatearMonto(cobro.efectivo)} en efectivo.</p>}
+        {!mixto && cobro.mesa != null && Number(cobro.efectivo) > 0 && (
+          <p className="text-sm">Cobrá {formatearMonto(cobro.efectivo)} en efectivo.</p>
+        )}
         {vuelto > 0 && (
           <p className="text-xl font-semibold tabular-nums" aria-label={`Vuelto ${formatearMonto(deCentavos(vuelto))}`}>
             Vuelto {formatearMonto(deCentavos(vuelto))}
@@ -942,7 +1204,7 @@ function PantallaCobro({
         </ul>
         {cobro.pagoTardio && <Badge variant="outline">Pago tardío (se había cancelado)</Badge>}
         <Button onClick={onNuevo} className="min-h-12 w-full text-base">
-          Nuevo cobro
+          {cobro.tipo === "table" ? "Volver a las mesas" : "Nuevo cobro"}
         </Button>
       </section>
     )

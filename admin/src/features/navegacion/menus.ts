@@ -1,6 +1,7 @@
 // Menus del panel (CLAUDE.md, seccion 4 bis).
 // "activa": pantalla con datos. "en_desarrollo" y "proxima": solo aviso.
 import {
+  Armchair,
   Building2,
   Calculator,
   ClipboardList,
@@ -31,6 +32,7 @@ export type SeccionClub =
   | "combos"
   | "promociones"
   | "cajas"
+  | "mesas"
   | "impuestos"
   | "personal"
   | "historial"
@@ -60,6 +62,7 @@ export const MENU_CLUB: OpcionMenu<SeccionClub>[] = [
   { id: "combos", titulo: "Combos", estado: "activa", icono: Tag },
   { id: "promociones", titulo: "Promociones", estado: "activa", icono: Percent },
   { id: "cajas", titulo: "Cajas/Barras", estado: "activa", icono: Store },
+  { id: "mesas", titulo: "Mesas", estado: "activa", icono: Armchair },
   { id: "impuestos", titulo: "Impuestos", estado: "activa", icono: Calculator },
   { id: "personal", titulo: "Personal", estado: "activa", icono: Users },
   { id: "historial", titulo: "Historial", estado: "activa", icono: History },

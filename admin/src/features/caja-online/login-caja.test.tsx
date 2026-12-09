@@ -9,7 +9,8 @@ import App from "@/App"
 import { LoginForm, modoDeRuta } from "@/features/auth/LoginForm"
 import { almacenEnMemoria } from "@/features/barra/almacen"
 import { crearClienteFalso, SESION_DE_PRUEBA } from "@/test/supabaseFalso"
-import type { ApiCajaOnline } from "./api"
+import { SesionVencida, type ApiCajaOnline } from "./api"
+import type { ApiPedidos } from "@/features/pedidos/api"
 
 function cliente(sesion: Session | null = null) {
   const signInWithPassword = vi.fn().mockResolvedValue({ error: null })
@@ -25,6 +26,9 @@ function cliente(sesion: Session | null = null) {
 }
 
 const apiFalsa = (): ApiCajaOnline => ({
+  mesas: vi.fn().mockResolvedValue([]),
+  reservar: vi.fn().mockResolvedValue([]),
+  cancelarReserva: vi.fn().mockResolvedValue([]),
   contexto: vi.fn().mockResolvedValue({
     persona: "Olga",
     club: "Club A",
@@ -64,7 +68,7 @@ describe("login: modo Caja online", () => {
     expect(modos).toHaveTextContent("Barra")
     await userEvent.click(screen.getByRole("button", { name: "Caja online" }))
     expect(window.location.hash).toBe("#/caja-online")
-    expect(screen.getByText("Caja online (cobro con Mercado Pago)")).toBeInTheDocument()
+    expect(screen.getByText("Caja online, Cajero Móvil o Pedidos")).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText("Email"), "olga@club.com")
     await userEvent.type(screen.getByLabelText("Contraseña"), "clave-larga-1")
     await userEvent.click(screen.getByRole("button", { name: "Ingresar" }))
@@ -132,6 +136,21 @@ describe("login: modo Caja online", () => {
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument()
     expect(screen.queryByRole("list", { name: "Menú de Plataforma" })).toBeNull()
     expect(api.contexto).not.toHaveBeenCalled()
+  })
+
+  it("una sesion que no es de caja (Pedidos) abre la pantalla de Pedidos, nunca el panel", async () => {
+    window.location.hash = "#/caja-online"
+    const { client } = crearClienteFalso(SESION_DE_PRUEBA)
+    const caja = { ...apiFalsa(), contexto: vi.fn().mockRejectedValue(new SesionVencida()) }
+    const pedidos: ApiPedidos = {
+      contexto: vi.fn().mockResolvedValue({ persona: "Paula", club: "Club A", barra: "Barra A", noche: "n1" }),
+      pedidos: vi.fn().mockResolvedValue([]),
+      entregar: vi.fn(),
+    }
+    render(<App client={client} almacenBarra={almacenEnMemoria()} apiCajaOnline={caja} apiPedidos={pedidos} />)
+    expect(await screen.findByText("Pedidos · Barra A")).toBeInTheDocument()
+    expect(screen.queryByRole("list", { name: "Menú de Plataforma" })).toBeNull()
+    expect(window.location.hash).toBe("#/caja-online")
   })
 
   it("con sesion de Caja online y #/caja-online abre la caja; Salir cierra la sesion", async () => {

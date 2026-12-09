@@ -28,6 +28,7 @@ const COMBO = "40000000-0000-0000-0000-0000000000c1"
 
 const CTX: ContextoCaja = {
   rrpp: false,
+  movil: false,
   persona: "Olga",
   club: "Club A",
   caja: "Caja 1",
@@ -78,6 +79,9 @@ function cobro(extra: Partial<Cobro> = {}): Cobro {
 
 function apiFalsa(cambios: Partial<ApiCajaOnline> = {}) {
   const api: ApiCajaOnline = {
+    mesas: vi.fn(() => Promise.resolve([])),
+    reservar: vi.fn(() => Promise.resolve([])),
+    cancelarReserva: vi.fn(() => Promise.resolve([])),
     contexto: vi.fn(() => Promise.resolve(CTX)),
     cotizar: vi.fn((items) =>
       Promise.resolve({
@@ -164,6 +168,13 @@ describe("dinero en centavos y reparto del pago mixto", () => {
 describe("cliente de caja-online", () => {
   const config = { supabaseUrl: "https://x.supabase.co", publishableKey: "sb_publishable_x", token: async () => "tok" }
 
+  it("con vuelto manda pagaCon", async () => {
+    const f = vi.fn(async (_u: string, _i: RequestInit) => new Response(JSON.stringify({ ok: true, cobro: cobro() })))
+    const api = crearApiCajaOnline({ ...config, fetch: f as unknown as typeof fetch })
+    await api.cobrar("id-1", [{ product_id: HEINEKEN, quantity: 2 }], "60000.00", null, null, "70000.00")
+    expect(JSON.parse(String(f.mock.calls[0][1].body)).pagaCon).toBe("70000.00")
+  })
+
   it("manda solo producto, cantidad y efectivo, con la sesion", async () => {
     const f = vi.fn(async (_u: string, _i: RequestInit) => new Response(JSON.stringify({ ok: true, cobro: cobro() })))
     const api = crearApiCajaOnline({ ...config, fetch: f as unknown as typeof fetch })
@@ -234,6 +245,29 @@ describe("pantalla de la Caja online", () => {
     expect(screen.getByText(/en efectivo/)).toBeInTheDocument()
     expect(await screen.findByText("Pagado · Entregá")).toBeInTheDocument()
     expect(screen.getByText(/OL-000001/)).toBeInTheDocument()
+  })
+
+  it("cobro mixto con vuelto: paga con en la parte en efectivo; falta = no cobra; vuelto va al servidor", async () => {
+    const api = apiFalsa()
+    const user = userEvent.setup()
+    render(<CajaOnlineApp api={api} onSalir={() => {}} intervaloMs={400} mantenerMs={60} nuevoId={() => "id-1"} />)
+    await user.click(await screen.findByRole("button", { name: /Heineken/ }))
+    await user.click(screen.getByRole("button", { name: /^Carrito/ }))
+    await user.click(await screen.findByRole("button", { name: /Sumar uno de Heineken/ }))
+    await waitFor(() => expect(screen.getByTestId("total")).toHaveTextContent("14.000"))
+    const modal = await abrirCobro(user, "Mixto")
+    await user.type(within(modal).getByLabelText("Parte en efectivo"), "2000")
+    // Paga con menos que la parte en efectivo: no deja cobrar
+    await user.type(within(modal).getByLabelText("Paga con (opcional)"), "1000")
+    expect(within(modal).getByText("Falta $1.000,00 de la parte en efectivo")).toBeInTheDocument()
+    expect(within(modal).getByRole("button", { name: /Cobrar con QR/ })).toBeDisabled()
+    await user.clear(within(modal).getByLabelText("Paga con (opcional)"))
+    await user.type(within(modal).getByLabelText("Paga con (opcional)"), "5000")
+    expect(within(modal).getByLabelText("Vuelto")).toHaveTextContent("$3.000,00")
+    await mantener(modal)
+    await waitFor(() =>
+      expect(api.cobrar).toHaveBeenCalledWith("id-1", [{ product_id: HEINEKEN, quantity: 2 }], "2000.00", null, null, "5000.00"),
+    )
   })
 
   it("en el celular por http (sin crypto.randomUUID) cobra igual y no queda trabada en Cobrando", async () => {
@@ -587,8 +621,10 @@ describe("pantalla de la Caja online", () => {
     expect(api.cobrar).not.toHaveBeenCalled()
 
     await mantener(modal)
-    // Se cobra el total (no lo que dio): el vuelto es solo para la caja
-    await waitFor(() => expect(api.cobrar).toHaveBeenCalledWith(expect.any(String), expect.anything(), "7000.00"))
+    // Se cobra el total (no lo que dio) y se manda con cuanto pago: el panel ve el vuelto en Ventas
+    await waitFor(() =>
+      expect(api.cobrar).toHaveBeenCalledWith(expect.any(String), expect.anything(), "7000.00", null, null, "10000.00"),
+    )
     expect(await screen.findByText("Pagado · Entregá")).toBeInTheDocument()
     expect(screen.getByLabelText("Vuelto $3.000,00")).toBeInTheDocument()
     expect(screen.queryByRole("dialog")).toBeNull()

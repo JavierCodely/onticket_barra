@@ -61,6 +61,7 @@ export function crearClienteFalso(
       "eq",
       "is",
       "in",
+      "gt",
       "gte",
       "lt",
       "lte",
@@ -167,6 +168,7 @@ export function crearClienteFalso(
         data: { subscription: { unsubscribe: vi.fn() } },
       }),
       signInWithPassword: vi.fn(),
+      refreshSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
       signOut,
     },
   } as unknown as SupabaseClient

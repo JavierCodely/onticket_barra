@@ -17,7 +17,15 @@ export type ErrorBase = { code: string; message: string }
 export type Persona = {
   id: string
   full_name: string
-  role: "cashier" | "cashier_rrpp" | "bartender" | "club_admin" | "cashier_online" | "cashier_online_rrpp"
+  role:
+    | "cashier"
+    | "cashier_rrpp"
+    | "bartender"
+    | "club_admin"
+    | "cashier_online"
+    | "cashier_online_rrpp"
+    | "cashier_mobile"
+    | "orders"
   active: boolean
   username: string | null
   email: string | null
@@ -88,10 +96,10 @@ export function crearHandler(deps: Dependencias) {
 
     if (
       cambios.role &&
-      (actual.role === "club_admin" || actual.role === "cashier_online" || actual.role === "cashier_online_rrpp")
+      ["club_admin", "cashier_online", "cashier_online_rrpp", "cashier_mobile", "orders"].includes(actual.role)
     ) {
       return json(
-        { error: actual.role === "club_admin" ? "El rol de un encargado no se cambia. Crea otro usuario." : "El rol de una Caja online no se cambia. Crea otro usuario.", code: "invalido", errores: { role: "No se cambia." } },
+        { error: actual.role === "club_admin" ? "El rol de un encargado no se cambia. Crea otro usuario." : "Este rol entra con email y no se cambia. Crea otro usuario.", code: "invalido", errores: { role: "No se cambia." } },
         400,
         cors,
       )

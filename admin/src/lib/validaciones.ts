@@ -1,6 +1,6 @@
 // Reglas de validacion del panel. Son una ayuda para el usuario: la base
 // (CHECK y triggers) vuelve a validar todo. Nunca confiar solo en esto.
-import type { Rol, RolPosnet } from "./roles"
+import { esRolPosnet, type Rol, type RolPosnet } from "./roles"
 
 export type DatosClub = {
   name: string
@@ -218,7 +218,7 @@ export type PedidoPersonal =
   | { full_name: string; role: RolPosnet; username: string; pin: string }
   | {
       full_name: string
-      role: "club_admin" | "cashier_online" | "cashier_online_rrpp"
+      role: "club_admin" | "cashier_online" | "cashier_online_rrpp" | "cashier_mobile" | "orders"
       email: string
       password: string
     }
@@ -262,7 +262,7 @@ export function validarPersonal(datos: DatosPersonal): Resultado<PedidoPersonal,
   const full_name = datos.fullName.trim()
   if (!full_name) errores.fullName = "Ingresá el nombre."
 
-  if (datos.role === "club_admin" || datos.role === "cashier_online" || datos.role === "cashier_online_rrpp") {
+  if (!esRolPosnet(datos.role)) {
     const email = datos.email.trim().toLowerCase()
     if (!REGEX_EMAIL.test(email)) errores.email = "Ingresá un email válido."
     if (datos.password.length < 8) errores.password = "La contraseña debe tener al menos 8 caracteres."

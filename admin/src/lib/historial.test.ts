@@ -125,6 +125,9 @@ describe("historial: que se hizo", () => {
     expect(titulo({ action: "staff_assignment.assigned", entity_name: "Juan", details: { cash_register_id: "r1" } })).toBe(
       "Asignó a «Juan» a la caja Caja 1",
     )
+    expect(titulo({ action: "user.password_reset", entity_name: "Pedidos 1", details: {} })).toBe(
+      "Cambió la contraseña de «Pedidos 1»",
+    )
     expect(detalles({ action: "user.updated", entity_name: "Juan", details: { role: { from: "cashier", to: "bartender" } } })).toEqual([
       "Rol: Cajero/a → Barra",
     ])
@@ -251,5 +254,45 @@ describe("historial: configuracion con el tope de Caja RRPP (archivo 24: solo lo
       titulo: "Cambió la configuración del club",
       detalles: ["Paleta: Violeta → Azul", "Tope por noche de Caja RRPP: $1.000,00 → $2.500,50"],
     })
+  })
+})
+
+describe("historial: plano y mesas (archivo 37)", () => {
+  const piso = (action: string, details: Record<string, unknown>) =>
+    describirActividad(fila({ action, entity_type: "venue_floor", entity_name: null, details }), NOMBRES)
+
+  it("pisos: crear, guardar el plano (con cambio de nombre y mesas) y dar de baja", () => {
+    expect(piso("venue_floor.created", { name: "Planta baja", tables: 0 }).titulo).toBe("Creó el piso «Planta baja»")
+    expect(piso("venue_floor.updated", { name: { from: "Planta baja", to: "PB" }, tables: 12 })).toEqual({
+      titulo: "Guardó el plano del piso «PB»",
+      detalles: ["Nombre: Planta baja → PB", "12 mesas"],
+    })
+    expect(piso("venue_floor.updated", { name: "PB", tables: 1 }).detalles).toEqual(["1 mesa"])
+    expect(piso("venue_floor.deleted", { name: "PB" }).titulo).toBe("Dio de baja el piso «PB»")
+  })
+
+  it("venta de mesa: precio, consumición y método; cancelación con motivo", () => {
+    const venta = describirActividad(
+      fila({
+        action: "table_booking.created",
+        entity_type: "table_booking",
+        entity_name: null,
+        details: { table_number: 5, price: 100000, consumption_amount: 50000 },
+      }),
+      NOMBRES,
+    )
+    expect(venta.titulo).toBe("Vendió la mesa 5")
+    expect(venta.detalles[0]).toMatch(/^Precio: \$\s?100\.000/)
+    expect(venta.detalles[1]).toMatch(/^Inicio de consumición: \$\s?50\.000/)
+    expect(venta.detalles).toHaveLength(2)
+    expect(
+      describirActividad(
+        fila({ action: "table_booking.created", details: { table_number: 2, price: 1, consumption_amount: 0 } }),
+        NOMBRES,
+      ).detalles[1],
+    ).toBe("Sin inicio de consumición")
+    expect(
+      describirActividad(fila({ action: "table_booking.cancelled", details: { table_number: 5, reason: "Error" } }), NOMBRES),
+    ).toEqual({ titulo: "Canceló la venta de la mesa 5", detalles: ["Motivo: Error"] })
   })
 })

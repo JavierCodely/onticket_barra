@@ -211,6 +211,7 @@ describe("PanelAdmin", () => {
       "Combos",
       "Promociones",
       "Cajas/Barras",
+      "Mesas",
       "Impuestos",
       "Personal",
       "Historial",
@@ -290,5 +291,7 @@ describe("PanelAdmin", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }))
     expect(falso.signOut).toHaveBeenCalledTimes(1)
+    // Solo este aparato: el panel abierto en otro no pierde la sesion.
+    expect(falso.signOut).toHaveBeenCalledWith({ scope: "local" })
   })
 })

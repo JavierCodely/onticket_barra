@@ -63,8 +63,9 @@ export type Dependencias = {
   // Caja activa del club con el nombre del club (null si no es del club, esta
   // inactiva o dada de baja).
   caja: (clubId: string, cajaId: string) => Promise<{ id: string; nombre: string; club: string } | null>
-  // El codigo de Mercado Pago ya lo tiene guardado otra caja.
-  codigoDeOtraCaja: (codigo: string, cajaId: string) => Promise<boolean>
+  // El codigo de Mercado Pago ya lo tiene guardado otra caja (id = la caja
+  // que lo pide, que no cuenta).
+  codigoDeOtraCaja: (codigo: string, id: string) => Promise<boolean>
   urlWebhook: (clubId: string) => string
   origen?: string
 }
@@ -82,7 +83,7 @@ export const codigoMp = (uuid: string) => `OT${uuid.replace(/-/g, "").toUpperCas
 // Nombre en letras y numeros, sin tildes ni espacios, en mayusculas (Mercado
 // Pago solo acepta letras y numeros en el codigo).
 const soloLetrasYNumeros = (t: string) =>
-  t.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "")
 
 // Codigo de una caja en Mercado Pago: el nombre del club + el de la caja
 // (hasta 18 letras o numeros cada uno), para reconocerla a simple vista
@@ -90,6 +91,15 @@ const soloLetrasYNumeros = (t: string) =>
 // codigo ya lo tiene otra caja, se le suma un numero (n = 2, 3...):
 // CLUBCENTROCAJA22. Se fija al crearla: el panel lo guarda en
 // mp_external_pos_id y cambiar un nombre despues no lo cambia.
+// Nombre de la caja en Mercado Pago: solo letras sin tilde, numeros y
+// espacios, hasta 40. Mercado Pago rechaza otros ("name does not meet the
+// expected format"), por ejemplo una tilde.
+export function nombreCajaMp(nombre: string): string {
+  const t = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ").trim().slice(0, 40).trim()
+  return t || "Caja"
+}
+
 export function codigoCajaMp(club: string, caja: string, n = 1): string {
   const base = `${(soloLetrasYNumeros(club) || "CLUB").slice(0, 18)}${(soloLetrasYNumeros(caja) || "CAJA").slice(0, 18)}`
   return n > 1 ? `${base}${n}` : base
@@ -259,7 +269,10 @@ export function crearHandler(deps: Dependencias) {
             if (!(await deps.codigoDeOtraCaja(probar, caja.id))) codigo = probar
           }
           if (!codigo) {
-            return json({ error: "Ya hay demasiadas cajas con ese nombre. Cambiale el nombre a la caja.", code: "invalido" }, 400, cors)
+            return json({
+              error: "Ya hay demasiadas cajas con ese nombre. Cambiale el nombre a la caja.",
+              code: "invalido",
+            }, 400, cors)
           }
         }
         try {
@@ -321,7 +334,7 @@ export function crearHandler(deps: Dependencias) {
                 code: "varias_sucursales",
               }, 422, cors)
           }
-          await mp.crearCaja({ externalId: codigo!, nombre: caja!.nombre.slice(0, 60), sucursal: usada })
+          await mp.crearCaja({ externalId: codigo!, nombre: nombreCajaMp(caja!.nombre), sucursal: usada })
           return json({ ok: true, external_pos_id: codigo, ya_existia: false }, 200, cors)
         } catch (e) {
           if (!(e instanceof ErrorMP)) throw e

@@ -21,6 +21,7 @@ describe("menus del panel", () => {
       "Combos",
       "Promociones",
       "Cajas/Barras",
+      "Mesas",
       "Impuestos",
       "Personal",
       "Historial",
@@ -38,6 +39,7 @@ describe("menus del panel", () => {
     expect(estado.stock_barra).toBe("activa")
     expect(estado.inicio_cierre).toBe("activa")
     expect(estado.cajas).toBe("activa")
+    expect(estado.mesas).toBe("activa")
     expect(estado.personal).toBe("activa")
     expect(estado.impuestos).toBe("activa")
     expect(estado.historial).toBe("activa")

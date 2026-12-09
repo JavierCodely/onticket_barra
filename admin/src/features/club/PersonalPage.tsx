@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { KeyRound, Pencil } from "lucide-react"
+import { KeyRound, LockKeyhole, Pencil } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,10 +12,12 @@ import { Campo } from "@/features/clubs/ClubsPage"
 import { Selector } from "@/features/club/Selector"
 import {
   asignarPersonal,
+  cambiarPassword,
   cambiarPin,
   crearPersonal,
   editarPersonal,
   ErrorDeAlta,
+  LARGO_MINIMO_PASSWORD,
   listarAsignaciones,
   listarBloqueados,
   listarCajas,
@@ -78,6 +80,7 @@ export function PersonalPage({ client, clubId }: Props) {
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([])
   const [editando, setEditando] = useState<Persona | null>(null)
   const [cambiandoPin, setCambiandoPin] = useState<Persona | null>(null)
+  const [cambiandoPassword, setCambiandoPassword] = useState<Persona | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
 
   const cargar = useCallback(async () => {
@@ -191,6 +194,21 @@ export function PersonalPage({ client, clubId }: Props) {
                       <Badge variant={estado.variante}>{estado.texto}</Badge>
                     </td>
                     <td className="p-2 text-right whitespace-nowrap">
+                      {!esRolPosnet(p.role) && p.email && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-11 md:size-8"
+                          aria-label={`Cambiar contraseña de ${p.full_name}`}
+                          title="Cambiar contraseña"
+                          onClick={() => {
+                            setAviso(null)
+                            setCambiandoPassword(p)
+                          }}
+                        >
+                          <LockKeyhole aria-hidden />
+                        </Button>
+                      )}
                       {esRolPosnet(p.role) && (
                         <Button
                           variant="ghost"
@@ -224,6 +242,33 @@ export function PersonalPage({ client, clubId }: Props) {
           </table>
         </div>
       )}
+
+      <Dialog open={cambiandoPassword !== null} onOpenChange={(v) => !v && setCambiandoPassword(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cambiar contraseña</DialogTitle>
+            <DialogDescription>
+              {cambiandoPassword
+                ? `${cambiandoPassword.full_name} entra con ${cambiandoPassword.email ?? ""}. La contraseña actual no se puede ver: se reemplaza por una nueva y se cierran sus sesiones abiertas.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {cambiandoPassword && (
+            <CambiarPasswordForm
+              key={cambiandoPassword.id}
+              client={client}
+              clubId={clubId}
+              persona={cambiandoPassword}
+              onCancelar={() => setCambiandoPassword(null)}
+              onCambiado={() => {
+                const nombre = cambiandoPassword.full_name
+                setCambiandoPassword(null)
+                setAviso(`Contraseña de ${nombre} cambiada. Tiene que volver a entrar con la nueva.`)
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={cambiandoPin !== null} onOpenChange={(v) => !v && setCambiandoPin(null)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
@@ -273,7 +318,11 @@ export function PersonalPage({ client, clubId }: Props) {
                   ? "Entra en modo Caja online con su email y contraseña. Cobra con QR de Mercado Pago (con los impuestos del club) y puede dar free o descuentos con motivo."
                   : editando?.role === "cashier_online"
                     ? "Entra en modo Caja online con su email y contraseña. Cobra con QR de Mercado Pago en la caja asignada."
-                    : `Entra al posnet como "${editando?.username ?? ""}". El usuario no cambia; el PIN se cambia aparte.`}
+                    : editando?.role === "cashier_mobile"
+                      ? "Entra en modo Caja online con su email y contraseña. Vende mesas y cobra pedidos en la caja asignada."
+                      : editando?.role === "orders"
+                        ? "Entra en modo Caja online con su email y contraseña. Entrega los pedidos de las mesas en la barra asignada."
+                        : `Entra al posnet como "${editando?.username ?? ""}". El usuario no cambia; el PIN se cambia aparte.`}
             </DialogDescription>
           </DialogHeader>
           {editando && (
@@ -410,7 +459,11 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
               ? "Entra en modo Caja online con su email y contraseña, cobra con QR de Mercado Pago (con los impuestos del club) y puede dar free o descuentos con motivo. Nunca ve el panel. Asignale una caja después de crearla."
               : role === "cashier_online"
                 ? "Entra en modo Caja online con su email y contraseña y cobra con QR de Mercado Pago. Nunca ve el panel. Asignale una caja después de crearla."
-                : "Entra al panel web con su email y contraseña, y gestiona solo este club."}
+                : role === "cashier_mobile"
+                  ? "Entra en modo Caja online con su email y contraseña: vende las mesas del plano y les cobra pedidos con el inicio de consumición. Nunca ve el panel. Asignale una caja después de crearlo (por ejemplo, Caja Mesas)."
+                  : role === "orders"
+                    ? "Entra en modo Caja online con su email y contraseña y entrega en la barra los pedidos de las mesas. Nunca ve el panel. Asignale una barra después de crearlo."
+                    : "Entra al panel web con su email y contraseña, y gestiona solo este club."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -434,6 +487,8 @@ function NuevoPersonalForm({ client, clubId, onCancelar, onCreado }: FormProps) 
                     value: "cashier_online_rrpp",
                     label: ETIQUETA_ROL.cashier_online_rrpp,
                   },
+                  { value: "cashier_mobile", label: ETIQUETA_ROL.cashier_mobile },
+                  { value: "orders", label: ETIQUETA_ROL.orders },
                   { value: "club_admin", label: ETIQUETA_ROL.club_admin },
                 ]}
               />
@@ -665,7 +720,9 @@ function EditarPersonalForm({
           <span className="text-xs text-muted-foreground">
             {esEncargado
               ? "Inactivo no entra al panel."
-              : persona.role === "cashier_online" || persona.role === "cashier_online_rrpp"
+              : persona.role === "orders"
+                ? "Inactivo no ve los pedidos."
+                : persona.role === "cashier_online" || persona.role === "cashier_online_rrpp" || persona.role === "cashier_mobile"
                 ? "Inactivo no puede cobrar."
                 : "Inactivo no entra al posnet."}
           </span>
@@ -684,6 +741,93 @@ function EditarPersonalForm({
         </Button>
         <Button type="submit" disabled={guardando}>
           {guardando ? "Guardando..." : "Guardar cambios"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+// Cambiar contrasena (admin-reset-password). Se escribe dos veces; la regla
+// (largo, sin espacios en los bordes, no trivial) la valida el servidor.
+type CambiarPasswordProps = {
+  client: SupabaseClient
+  clubId: string
+  persona: Persona
+  onCancelar: () => void
+  onCambiado: () => void
+}
+
+function CambiarPasswordForm({ client, clubId, persona, onCancelar, onCambiado }: CambiarPasswordProps) {
+  const [password, setPassword] = useState("")
+  const [repetida, setRepetida] = useState("")
+  const [errorPassword, setErrorPassword] = useState<string | null>(null)
+  const [errorRepetida, setErrorRepetida] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setError(null)
+    const eP =
+      password.length < LARGO_MINIMO_PASSWORD
+        ? `La contraseña debe tener al menos ${LARGO_MINIMO_PASSWORD} caracteres.`
+        : password.trim() !== password
+          ? "La contraseña no puede empezar ni terminar con espacios."
+          : null
+    const eR = eP === null && repetida !== password ? "Las dos contraseñas no coinciden." : null
+    setErrorPassword(eP)
+    setErrorRepetida(eR)
+    if (eP || eR) return
+    setGuardando(true)
+    try {
+      await cambiarPassword(client, clubId, persona.id, password)
+      onCambiado()
+    } catch (err) {
+      setError(err instanceof ErrorDeAlta ? (err.errores.password ?? err.message) : "No se pudo cambiar la contraseña.")
+    } finally {
+      setPassword("")
+      setRepetida("")
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+      <Campo id="password-nueva" etiqueta={`Contraseña nueva (al menos ${LARGO_MINIMO_PASSWORD} caracteres)`} error={errorPassword ?? undefined}>
+        <Input
+          id="password-nueva"
+          type="password"
+          autoComplete="new-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={72}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </Campo>
+      <Campo id="password-repetida" etiqueta="Repetir contraseña" error={errorRepetida ?? undefined}>
+        <Input
+          id="password-repetida"
+          type="password"
+          autoComplete="new-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={72}
+          value={repetida}
+          onChange={(e) => setRepetida(e.target.value)}
+        />
+      </Campo>
+      {error && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onCancelar}>
+          Cancelar
+        </Button>
+        <Button type="submit" className="h-11 md:h-9" disabled={guardando}>
+          {guardando ? "Guardando…" : "Cambiar contraseña"}
         </Button>
       </div>
     </form>

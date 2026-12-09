@@ -20,6 +20,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { CajasBarrasPage } from "@/features/club/CajasBarrasPage"
+import { MesasPage } from "@/features/club/MesasPage"
 import { ImpuestosPage } from "@/features/club/ImpuestosPage"
 import { PersonalPage } from "@/features/club/PersonalPage"
 import { ProductosPage } from "@/features/club/ProductosPage"
@@ -162,7 +163,7 @@ export function PanelAdmin({ client, authUserId }: Props) {
   function cerrarSesion() {
     // Quien entre despues arranca en la lista de clubs.
     window.history.replaceState(null, "", window.location.pathname + window.location.search)
-    void client.auth.signOut()
+    void client.auth.signOut({ scope: "local" })
   }
 
   function abrirClub(seleccionado: Club) {
@@ -423,6 +424,8 @@ function ContenidoClub({
       return <PromocionesPage key={club.id} client={client} clubId={club.id} />
     case "cajas":
       return <CajasBarrasPage client={client} clubId={club.id} />
+    case "mesas":
+      return <MesasPage key={club.id} client={client} clubId={club.id} nocheAbierta={noche.noche} />
     case "impuestos":
       return <ImpuestosPage client={client} clubId={club.id} />
     case "personal":

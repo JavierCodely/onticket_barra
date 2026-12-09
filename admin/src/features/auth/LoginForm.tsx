@@ -85,7 +85,7 @@ export function LoginForm({ client, onEntrarBarra, modoInicial = "admin" }: Prop
       <CardHeader className="gap-1.5">
         <CardTitle className="text-xl">Ingresar</CardTitle>
         <CardDescription>
-          {modo === "barra" ? "Barra" : modo === "caja" ? "Caja online (cobro con Mercado Pago)" : "Panel de administración"}
+          {modo === "barra" ? "Barra" : modo === "caja" ? "Caja online, Cajero Móvil o Pedidos" : "Panel de administración"}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">

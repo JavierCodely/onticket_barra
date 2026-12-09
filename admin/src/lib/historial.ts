@@ -213,7 +213,10 @@ export function describirActividad(a: Actividad, n: NombresHistorial): Descripci
       const destino = d.cash_register_id
         ? `la caja ${n.cajas.get(String(d.cash_register_id)) ?? "(otra)"}`
         : `la barra ${ubicacion(d.location_id)}`
-      return { titulo: `Asignó a ${nombre} a ${destino}`, detalles: [] }
+      return {
+        titulo: `Asignó a ${nombre} a ${destino}`,
+        detalles: [],
+      }
     }
     case "staff_assignment.removed":
       return { titulo: `Quitó la asignación de ${nombre}`, detalles: [] }
@@ -231,6 +234,42 @@ export function describirActividad(a: Actividad, n: NombresHistorial): Descripci
       return {
         titulo: `Cambió el PIN de ${nombre}`,
         detalles: d.unlocked === true ? ["Levantó el bloqueo por intentos fallidos"] : [],
+      }
+    case "user.password_reset":
+      return { titulo: `Cambió la contraseña de ${nombre}`, detalles: [] }
+
+    // Plano y mesas (archivo 37): el nombre del piso y el numero de mesa
+    // vienen en la auditoria.
+    case "venue_floor.created":
+    case "venue_floor.updated":
+    case "venue_floor.deleted": {
+      const cambio = typeof d.name === "object" && d.name !== null ? (d.name as DeA) : null
+      const piso = citar(String(cambio ? cambio.to : (d.name ?? "")) || null, "(sin nombre)")
+      if (a.action === "venue_floor.created") return { titulo: `Creó el piso ${piso}`, detalles: [] }
+      if (a.action === "venue_floor.deleted") return { titulo: `Dio de baja el piso ${piso}`, detalles: [] }
+      const mesas = Number(d.tables ?? 0)
+      return {
+        titulo: `Guardó el plano del piso ${piso}`,
+        detalles: [
+          ...(cambio ? [`Nombre: ${String(cambio.from)} → ${String(cambio.to)}`] : []),
+          `${mesas} ${mesas === 1 ? "mesa" : "mesas"}`,
+        ],
+      }
+    }
+    case "table_booking.created": {
+      const consumo = Number(d.consumption_amount ?? 0)
+      return {
+        titulo: `Vendió la mesa ${String(d.table_number ?? "")}`.trim(),
+        detalles: [
+          `Precio: ${dinero(d.price)}`,
+          consumo > 0 ? `Inicio de consumición: ${dinero(d.consumption_amount)}` : "Sin inicio de consumición",
+        ],
+      }
+    }
+    case "table_booking.cancelled":
+      return {
+        titulo: `Canceló la venta de la mesa ${String(d.table_number ?? "")}`.trim(),
+        detalles: typeof d.reason === "string" ? [`Motivo: ${d.reason}`] : [],
       }
   }
 

@@ -44,6 +44,8 @@ export type ProductoCaja = {
 export type ContextoCaja = {
   // Caja online RRPP (archivo 33): da free o descuento sobre todo el carrito
   rrpp: boolean
+  // Cajero Movil (archivo 38): vende mesas y cobra pedidos de mesas
+  movil: boolean
   persona: string
   club: string
   caja: string
@@ -58,6 +60,8 @@ export type ContextoCaja = {
 
 export type Cotizacion = {
   total: string
+  // Cajero Movil: saldo del inicio de consumicion de la mesa (sin descontar este pedido)
+  saldoInicio?: string | null
   // Total a precio de lista (solo con beneficio RRPP)
   lista?: string | null
   lineas: {
@@ -101,8 +105,44 @@ export type Cobro = {
   creado: string
   ticket: string | null
   rrpp?: TipoBeneficio | null
+  // Cajero Movil: venta de mesa ("table") o pedido; numero de mesa; pagado con el inicio
+  tipo?: "products" | "table"
+  mesa?: number | null
+  inicio?: string
   lineas: { nombre: string; cantidad: number; total: string }[]
 }
+
+// Mesa del plano para el Cajero Movil: precio e inicio que cargo el
+// administrador y su reserva en la noche abierta (o para la proxima).
+export type EstadoMesa = "free" | "reserved" | "deposit" | "sold"
+export type MesaMovil = {
+  id: string
+  piso: string
+  sector: string | null
+  color: string | null
+  numero: number
+  nombre: string | null
+  lugares: number | null
+  precio: string | null
+  inicio: string | null
+  reserva: string | null
+  vendidaA: string | null
+  vendidaPor: string | null
+  cliente: string | null
+  saldo: string | null
+  cobrandose: boolean
+  estado: EstadoMesa
+  precioReserva: string | null
+  pagado: string | null
+  telefono: string | null
+  nocheAbierta: boolean
+}
+
+// Que cobra el Cajero Movil: vender una mesa o un pedido de una mesa vendida.
+// monto: una sena o una parte de lo que falta (sin monto = todo).
+export type CobroMovil =
+  | { mesa: { id: string; cliente: string | null; monto?: string | null } }
+  | { consumo: { reserva: string; usar: boolean } }
 
 export type Item = { product_id: string; quantity: number }
 
@@ -129,11 +169,23 @@ export class RechazoCaja extends Error {
 
 export type ApiCajaOnline = {
   contexto: () => Promise<ContextoCaja>
-  cotizar: (items: Item[], rrpp?: BeneficioRrpp | null) => Promise<Cotizacion>
-  cobrar: (id: string, items: Item[], efectivo: string, rrpp?: BeneficioRrpp | null) => Promise<Cobro>
+  cotizar: (items: Item[], rrpp?: BeneficioRrpp | null, reserva?: string | null) => Promise<Cotizacion>
+  cobrar: (
+    id: string,
+    items: Item[],
+    efectivo: string,
+    rrpp?: BeneficioRrpp | null,
+    movil?: CobroMovil | null,
+    // Con cuanto pago el cliente en efectivo, solo si hubo vuelto: queda en
+    // Ventas (vuelto que salio de la caja y a que hora).
+    pagaCon?: string | null,
+  ) => Promise<Cobro>
   estado: (id: string) => Promise<Cobro>
   cancelar: (id: string) => Promise<Cobro>
   cobros: () => Promise<Cobro[]>
+  mesas: () => Promise<MesaMovil[]>
+  reservar: (id: string, mesa: string, cliente: string, telefono: string | null) => Promise<MesaMovil[]>
+  cancelarReserva: (reserva: string, motivo: string) => Promise<MesaMovil[]>
 }
 
 export type ConfigApi = {
@@ -178,6 +230,7 @@ export function crearApiCajaOnline(config: ConfigApi): ApiCajaOnline {
       const d = await pedir<ContextoCaja & { ok: true }>({ accion: "contexto" })
       return {
         rrpp: d.rrpp === true,
+        movil: d.movil === true,
         persona: d.persona,
         club: d.club,
         caja: d.caja,
@@ -194,13 +247,35 @@ export function crearApiCajaOnline(config: ConfigApi): ApiCajaOnline {
         promociones: Array.isArray(d.promociones) ? d.promociones : [],
       }
     },
-    cotizar: async (items, rrpp) =>
-      (await pedir<{ cotizacion: Cotizacion }>({ accion: "cotizar", items, ...(rrpp ? { rrpp } : {}) })).cotizacion,
-    cobrar: async (id, items, efectivo, rrpp) =>
-      (await pedir<{ cobro: Cobro }>({ accion: "cobrar", id, items, efectivo, ...(rrpp ? { rrpp } : {}) })).cobro,
+    cotizar: async (items, rrpp, reserva) =>
+      (
+        await pedir<{ cotizacion: Cotizacion }>({
+          accion: "cotizar",
+          items,
+          ...(rrpp ? { rrpp } : {}),
+          ...(reserva ? { consumo: { reserva } } : {}),
+        })
+      ).cotizacion,
+    cobrar: async (id, items, efectivo, rrpp, movil, pagaCon) =>
+      (
+        await pedir<{ cobro: Cobro }>({
+          accion: "cobrar",
+          id,
+          items,
+          efectivo,
+          ...(rrpp ? { rrpp } : {}),
+          ...(movil ?? {}),
+          ...(pagaCon ? { pagaCon } : {}),
+        })
+      ).cobro,
     estado: async (id) => (await pedir<{ cobro: Cobro }>({ accion: "estado", id })).cobro,
     cancelar: async (id) => (await pedir<{ cobro: Cobro }>({ accion: "cancelar", id })).cobro,
     cobros: async () => (await pedir<{ cobros: Cobro[] }>({ accion: "cobros" })).cobros,
+    mesas: async () => (await pedir<{ mesas: MesaMovil[] }>({ accion: "mesas" })).mesas ?? [],
+    reservar: async (id, mesa, cliente, telefono) =>
+      (await pedir<{ mesas: MesaMovil[] }>({ accion: "reservar", id, mesa, cliente, telefono })).mesas ?? [],
+    cancelarReserva: async (reserva, motivo) =>
+      (await pedir<{ mesas: MesaMovil[] }>({ accion: "cancelar_reserva", reserva, motivo })).mesas ?? [],
   }
 }
 
@@ -278,4 +353,13 @@ export function quedan(p: Pick<ProductoCaja, "stock"> | undefined, enCarrito: nu
 
 export function itemsDe(c: Carrito): Item[] {
   return Object.entries(c).map(([product_id, quantity]) => ({ product_id, quantity }))
+}
+
+// Cajero Movil: cuanto del inicio se usa en este pedido (hasta el total) y
+// cuanto queda por pagar, en centavos. Solo para mostrar: la base lo decide.
+export function conInicio(totalTexto: string, saldoTexto: string | null, usar: boolean) {
+  const total = aCentavos(totalTexto) ?? 0
+  const saldo = usar && saldoTexto ? (aCentavos(saldoTexto) ?? 0) : 0
+  const inicio = Math.min(total, saldo)
+  return { inicio, aPagar: total - inicio }
 }

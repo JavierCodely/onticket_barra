@@ -71,14 +71,14 @@ export async function cajaDelClub(
   return f.length ? { id: String(f[0].id), nombre: String(f[0].name), club: String(f[0].club) } : null
 }
 
-// El codigo de Mercado Pago ya lo tiene guardado otra caja (de cualquier club,
-// tambien dada de baja): asi dos cajas nunca comparten la caja de Mercado
-// Pago aunque sus nombres se escriban igual. Solo devuelve si/no.
-export async function codigoDeOtraCaja(base: Base, codigo: string, cajaId: string): Promise<boolean> {
+// El codigo de Mercado Pago ya lo tiene guardado otra caja (de cualquier
+// club, tambien dada de baja): asi dos cajas nunca comparten la caja de
+// Mercado Pago aunque sus nombres se escriban igual. Solo devuelve si/no.
+export async function codigoDeOtraCaja(base: Base, codigo: string, id: string): Promise<boolean> {
   const f = await base.transaccion((tx) =>
     tx.consulta(
       `SELECT 1 FROM public.cash_registers WHERE mp_external_pos_id = $1 AND id <> $2 LIMIT 1`,
-      [codigo, cajaId],
+      [codigo, id],
     )
   )
   return f.length > 0

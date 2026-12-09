@@ -280,7 +280,7 @@ export function VentasPage({ client, clubId, nocheAbierta }: Props) {
 // elegida y se ve al lado del boton).
 // ---------------------------------------------------------------------
 export function filtrosActivos(f: FiltrosVentas): number {
-  return [f.desde, f.hasta, f.metodo, f.cajeroId, f.cajaId, f.estado, f.rrpp].filter((v) => v !== "").length
+  return [f.desde, f.hasta, f.metodo, f.cajeroId, f.cajaId, f.estado, f.rrpp, f.vuelto ?? ""].filter((v) => v !== "").length
 }
 
 function Filtros({
@@ -375,6 +375,15 @@ function Filtros({
             ]}
           />
         </FiltroCampo>
+        <FiltroCampo id="f-vuelto" etiqueta="Vuelto en efectivo">
+          <Selector
+            id="f-vuelto"
+            value={filtros.vuelto ?? ""}
+            onChange={(v) => poner({ vuelto: v as FiltrosVentas["vuelto"] })}
+            vacio="Todas"
+            opciones={[{ value: "si", label: "Solo con vuelto" }]}
+          />
+        </FiltroCampo>
         <FiltroCampo id="f-estado" etiqueta="Estado">
           <Selector
             id="f-estado"
@@ -453,6 +462,9 @@ function ResumenNoche({
   const impTransf = impuestosDe(impuestos, ["transfer", "mercadopago"])
   const impTodos = impuestosDe(impuestos, null)
   const transferBruto = sumarMontos([total("transfer_sales"), total("mercadopago_sales")])
+  // Lo pagado con el inicio de una mesa ya se cobro con la mesa: no se suma dos veces.
+  const consumoMesa = total("table_credit_sales")
+  const vendido = restar(total("sales_total"), consumoMesa)
   const tarjetas = [
     {
       // Plata fisica en la caja: los impuestos no la cambian (se muestran aparte)
@@ -489,8 +501,13 @@ function ResumenNoche({
     },
     {
       titulo: "Total vendido",
-      valor: restar(total("sales_total"), impTodos.total),
-      detalle: `${impTodos.filas.length > 0 ? `Cobrado ${formatearMonto(total("sales_total"))} · ` : ""}${tickets} ticket${tickets === 1 ? "" : "s"}`,
+      valor: restar(vendido, impTodos.total),
+      detalle: [
+        `${impTodos.filas.length > 0 ? `Cobrado ${formatearMonto(vendido)} · ` : ""}${tickets} ticket${tickets === 1 ? "" : "s"}`,
+        Number(consumoMesa) > 0 ? `Consumo de mesa ${formatearMonto(consumoMesa)} (ya cobrado con la mesa)` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       neto: null,
       imp: impTodos,
     },
@@ -592,7 +609,10 @@ function ResumenNoche({
                       ? `−${formatearMonto(impuestosDeCaja(r.cash_register_id))}`
                       : "—"}
                   </td>
-                  <td className="p-3 text-right tabular-nums">{formatearMonto(r.sales_total)}</td>
+                  {/* Sin el consumo de mesa: ya entro con la venta de la mesa */}
+                  <td className="p-3 text-right tabular-nums">
+                    {formatearMonto(restar(String(r.sales_total), String(r.table_credit_sales ?? 0)))}
+                  </td>
                   {enCurso && (
                     <td className="p-3">
                       <Button
@@ -619,12 +639,13 @@ function ResumenNoche({
 // Tipo de venta y su color (borde izquierdo de cada fila). La Caja RRPP
 // manda sobre el metodo: una venta RRPP siempre se ve con su color.
 // ---------------------------------------------------------------------
-export type TipoVenta = "rrpp" | "mercadopago" | "cash" | "pix" | "transfer" | "mixto" | "otro"
+export type TipoVenta = "rrpp" | "mercadopago" | "cash" | "pix" | "transfer" | "mesa" | "mixto" | "otro"
 
 export function tipoDeVenta(v: Pick<Venta, "is_rrpp" | "is_mixed" | "payment_methods">): TipoVenta {
   if (v.is_rrpp) return "rrpp"
   if (v.is_mixed) return "mixto"
   const m = v.payment_methods[0]
+  if (m === "table_credit") return "mesa"
   return m === "mercadopago" || m === "cash" || m === "pix" || m === "transfer" ? m : "otro"
 }
 
@@ -634,6 +655,7 @@ export const COLOR_TIPO: Record<TipoVenta, { borde: string; punto: string; etiqu
   cash: { borde: "border-l-emerald-500", punto: "bg-emerald-500", etiqueta: "Efectivo" },
   pix: { borde: "border-l-cyan-500", punto: "bg-cyan-500", etiqueta: "PIX" },
   transfer: { borde: "border-l-blue-500", punto: "bg-blue-500", etiqueta: "Transferencia" },
+  mesa: { borde: "border-l-violet-400", punto: "bg-violet-400", etiqueta: "Consumo de mesa" },
   mixto: { borde: "border-l-orange-500", punto: "bg-orange-500", etiqueta: "Mixto" },
   otro: { borde: "border-l-muted-foreground/40", punto: "bg-muted-foreground/40", etiqueta: "Otro" },
 }
@@ -667,10 +689,17 @@ function ListaVentas({
   etiquetaMetodo: (code: string) => string
   onElegir: (v: Venta) => void
 }) {
-  const totalLista = useMemo(() => sumarMontos(ventas.map((v) => v.total)), [ventas])
+  // Lo pagado con el inicio de una mesa ya entro con la mesa: no se suma dos veces.
+  const consumoMesaLista = useMemo(() => sumarMontos(ventas.map((v) => v.table_credit_amount ?? "0")), [ventas])
+  const totalLista = useMemo(
+    () => restar(sumarMontos(ventas.map((v) => v.total)), consumoMesaLista),
+    [ventas, consumoMesaLista],
+  )
   // Free de la Caja RRPP (archivo 33): se cobran $0 y se registran a costo.
   const costoFree = useMemo(() => sumarMontos(ventas.map((v) => v.rrpp_free_cost ?? "0")), [ventas])
   const hayFree = ventas.some((v) => tieneFree(v))
+  // Vuelto: plata que salio de la caja (para controlarlo con la camara).
+  const vueltoLista = useMemo(() => sumarMontos(ventas.map((v) => v.cash_change ?? "0")), [ventas])
   if (cargando) return <p className="text-sm text-muted-foreground">Cargando ventas...</p>
   if (ventas.length === 0) {
     return <p className="text-sm text-muted-foreground">No hay ventas con estos filtros.</p>
@@ -684,9 +713,20 @@ function ListaVentas({
         <span className="text-sm text-muted-foreground">
           Total de la lista: <span className="font-medium tabular-nums">{formatearMonto(totalLista)}</span>
           {ventas.length >= LIMITE_VENTAS && ` (se muestran las ${LIMITE_VENTAS} más recientes)`}
+          {Number(consumoMesaLista) > 0 && (
+            <>
+              {" · "}Consumo de mesa{" "}
+              <span className="font-medium tabular-nums">{formatearMonto(consumoMesaLista)}</span> (ya cobrado con la mesa)
+            </>
+          )}
           {hayFree && (
             <>
               {" · "}Free a costo: <span className="font-medium tabular-nums">{formatearMonto(costoFree)}</span>
+            </>
+          )}
+          {Number(vueltoLista) > 0 && (
+            <>
+              {" · "}Vuelto dado: <span className="font-medium tabular-nums">{formatearMonto(vueltoLista)}</span>
             </>
           )}
         </span>
@@ -723,6 +763,7 @@ function ListaVentas({
               <span className="text-right font-semibold tabular-nums lg:hidden">
                 {formatearMonto(v.total)}
                 <CostoFree venta={v} />
+                <VueltoVenta venta={v} />
               </span>
               <span className="font-medium">{v.ticket_number}</span>
               <span className="hidden lg:inline">{v.cashier_name}</span>
@@ -736,6 +777,7 @@ function ListaVentas({
               <span className="hidden text-right font-semibold tabular-nums lg:inline">
                 {formatearMonto(v.total)}
                 <CostoFree venta={v} />
+                <VueltoVenta venta={v} />
               </span>
               <span className="flex flex-wrap items-center justify-end gap-1 lg:justify-start">
                 <Badge variant={v.status === "delivered" ? "success" : "outline"}>{ESTADO_VENTA[v.status]}</Badge>
@@ -760,6 +802,20 @@ function CostoFree({ venta }: { venta: Venta }) {
   return (
     <span className="block text-xs font-normal text-fuchsia-700 dark:text-fuchsia-300">
       Free · costo {formatearMonto(venta.rrpp_free_cost ?? "0")}
+    </span>
+  )
+}
+
+// Vuelto en efectivo: lo que salio de la caja en esta venta.
+export function tieneVuelto(v: Pick<Venta, "cash_change">): boolean {
+  return Number(v.cash_change ?? 0) > 0
+}
+
+function VueltoVenta({ venta }: { venta: Venta }) {
+  if (!tieneVuelto(venta)) return null
+  return (
+    <span className="block text-xs font-normal text-amber-700 dark:text-amber-300">
+      Vuelto {formatearMonto(venta.cash_change ?? "0")}
     </span>
   )
 }
@@ -903,6 +959,22 @@ function DetalleVentaSheet({
                         <span>Total</span>
                         <span className="tabular-nums">{formatearMonto(venta.total)}</span>
                       </li>
+                      {tieneVuelto(venta) && (
+                        <>
+                          <li className="flex justify-between gap-2 p-3">
+                            <span>Pagó con</span>
+                            <span className="tabular-nums" aria-label={`Pagó con: ${formatearMonto(venta.cash_tendered ?? "0")}`}>
+                              {formatearMonto(venta.cash_tendered ?? "0")}
+                            </span>
+                          </li>
+                          <li className="flex justify-between gap-2 p-3 font-semibold text-amber-700 dark:text-amber-300">
+                            <span>Vuelto (salió de la caja a las {formatearHora(venta.created_at_device)})</span>
+                            <span className="tabular-nums" aria-label={`Vuelto: ${formatearMonto(venta.cash_change ?? "0")}`}>
+                              {formatearMonto(venta.cash_change ?? "0")}
+                            </span>
+                          </li>
+                        </>
+                      )}
                     </ul>
                   </section>
 

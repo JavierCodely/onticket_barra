@@ -203,6 +203,37 @@ describe("VentasPage", () => {
     expect(screen.getByText("Noche en curso")).toBeInTheDocument()
   })
 
+  it("resumen: lo pagado con el inicio de una mesa no se suma dos veces al total vendido", async () => {
+    // Mesa $10.000 en efectivo (con inicio) + pedido de $4.000 pagado con el inicio
+    const { client } = clienteVentas({
+      v_night_register_summary: [
+        { data: [{ ...RESUMEN_CAJA1, sales_total: "15000.00", table_credit_sales: "4000.00" }], error: null },
+      ],
+      v_sales_list: [
+        {
+          data: [
+            { ...PENDIENTE, id: "v9", ticket_number: "OL-000009", total: "4000.00", payment_methods: ["table_credit"], table_credit_amount: "4000.00" },
+            { ...PENDIENTE, id: "v8", ticket_number: "OL-000008", total: "11000.00", payment_methods: ["cash"], table_credit_amount: "0.00" },
+          ],
+          error: null,
+        },
+      ],
+    })
+    render(<VentasPage client={client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    expect(await screen.findByLabelText("Total vendido: $11.000,00")).toBeInTheDocument()
+    expect(screen.getAllByText(/Consumo de mesa \$4\.000,00 \(ya cobrado con la mesa\)/).length).toBeGreaterThan(0)
+    // El Total de la caja y el de la lista tampoco suman el consumo de mesa
+    const tablaCajas = screen.getAllByRole("table")[0]
+    const columnas = within(tablaCajas).getAllByRole("columnheader").map((c) => c.textContent)
+    const filaCaja = within(tablaCajas).getAllByRole("row")[1]
+    const celdas = within(filaCaja).getAllByRole("cell").map((c) => c.textContent)
+    expect(celdas[columnas.indexOf("Total")]).toBe("$11.000,00")
+    expect(screen.getByText(/Total de la lista:/).textContent).toContain("Total de la lista: $11.000,00")
+    const fila = await screen.findByRole("button", { name: "Venta OL-000009" })
+    expect(fila).toHaveAttribute("data-tipo", "mesa")
+    expect(fila.className).toContain("border-l-violet-400")
+  })
+
   it("cada tipo de venta tiene su borde de color: Mercado Pago amarillo, mixto, efectivo, PIX y transferencia", async () => {
     const mp = { ...PENDIENTE, id: "v3", ticket_number: "OL-000001", payment_methods: ["mercadopago"] }
     const efectivo = { ...PENDIENTE, id: "v4", ticket_number: "C1-000004", payment_methods: ["cash"] }
@@ -313,6 +344,46 @@ describe("VentasPage", () => {
     expect(within(imp).getByLabelText("Neto: $4.890,00")).toBeInTheDocument()
     expect(screen.getByText(/por Pedro/)).toBeInTheDocument()
     expect(falso.consultas).toContainEqual({ tabla: "sale_items", metodo: "eq", args: ["sale_id", "v1"] })
+  })
+
+  it("vuelto en efectivo: la lista, el detalle (pago con, vuelto y hora) y el filtro Solo con vuelto", async () => {
+    const conVuelto = {
+      ...PENDIENTE,
+      id: "v7",
+      ticket_number: "OL-000007",
+      total: "60000.00",
+      payment_methods: ["cash"],
+      is_mixed: false,
+      cash_amount: "60000.00",
+      cash_tendered: "70000.00",
+      cash_change: "10000.00",
+    }
+    const falso = clienteVentas({
+      v_sales_list: [{ data: [conVuelto, PENDIENTE], error: null }],
+      sale_items: [{ data: [], error: null }],
+      sale_payments: [{ data: [{ method: "cash", amount: "60000.00" }], error: null }],
+    })
+    render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    const fila = await screen.findByRole("button", { name: "Venta OL-000007" })
+    expect(within(fila).getAllByText("Vuelto $10.000,00").length).toBeGreaterThan(0)
+    expect(within(screen.getByRole("button", { name: "Venta C1-000002" })).queryByText(/Vuelto/)).toBeNull()
+    expect(screen.getByText(/Total de la lista:/).textContent).toContain("Vuelto dado: $10.000,00")
+
+    await userEvent.click(fila)
+    const pagos = await screen.findByRole("region", { name: "Pagos" })
+    expect(within(pagos).getByLabelText("Pagó con: $70.000,00")).toBeInTheDocument()
+    expect(within(pagos).getByLabelText("Vuelto: $10.000,00")).toBeInTheDocument()
+    expect(within(pagos).getByText(/salió de la caja a las \d\d:\d\d/)).toBeInTheDocument()
+  })
+
+  it("filtro Solo con vuelto", async () => {
+    const falso = clienteVentas()
+    render(<VentasPage client={falso.client} clubId={CLUB} nocheAbierta={NOCHE} />)
+    await screen.findByRole("button", { name: "Venta C1-000001" })
+    await userEvent.click(screen.getByRole("button", { name: /^Filtros/ }))
+    await userEvent.selectOptions(screen.getByLabelText("Vuelto en efectivo"), "si")
+    expect(falso.consultas).toContainEqual({ tabla: "v_sales_list", metodo: "gt", args: ["cash_change", 0] })
+    expect(screen.getByLabelText("1 filtros activos")).toBeInTheDocument()
   })
 
   it("en tiempo real: una venta nueva o un retiro vuelven a leer la lista", async () => {

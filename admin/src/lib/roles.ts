@@ -8,7 +8,10 @@ export type RolPosnet = "cashier" | "cashier_rrpp" | "bartender"
 // cobra con QR de Mercado Pago; se asigna a una CAJA y su rol no cambia.
 // Caja online RRPP (archivo 33): la misma pantalla, con free y descuento
 // sobre todo el carrito; paga los impuestos del club (archivo 34).
-export type Rol = RolPosnet | "club_admin" | "cashier_online" | "cashier_online_rrpp"
+// Cajero Movil y Pedidos (archivo 38): email y contrasena, rol fijo. El
+// Cajero Movil se asigna a una CAJA (varios en la misma: "Caja Mesas") y
+// Pedidos a una BARRA.
+export type Rol = RolPosnet | "club_admin" | "cashier_online" | "cashier_online_rrpp" | "cashier_mobile" | "orders"
 
 export const ROLES_POSNET: readonly RolPosnet[] = ["cashier", "cashier_rrpp", "bartender"]
 
@@ -20,6 +23,8 @@ export const ETIQUETA_ROL: Record<Rol, string> = {
   club_admin: "Encargado (panel web)",
   cashier_online: "Caja online (Mercado Pago)",
   cashier_online_rrpp: "Caja online RRPP (Mercado Pago)",
+  cashier_mobile: "Cajero Móvil (mesas)",
+  orders: "Pedidos (mesas)",
 }
 
 // Etiqueta en el Historial (como se venia mostrando: "Cajero/a").
@@ -30,6 +35,8 @@ export const ETIQUETA_ROL_HISTORIAL: Record<Rol, string> = {
   club_admin: "Encargado/a",
   cashier_online: "Caja online",
   cashier_online_rrpp: "Caja online RRPP",
+  cashier_mobile: "Cajero Móvil",
+  orders: "Pedidos",
 }
 
 // Que hace cada rol, para la explicacion al pie de Personal (en este orden).
@@ -44,7 +51,7 @@ export const DESCRIPCION_ROLES: readonly DescripcionRol[] = [
   },
   {
     rol: "cashier",
-    que: "Vende y cobra en el posnet e imprime el ticket con QR que el cliente retira en la barra. Puede vender sin internet y se sincroniza al volver.",
+    que: "Vende y cobra en el posnet (efectivo, PIX, transferencia o Mercado Pago) e imprime el ticket con QR que el cliente retira en la barra. Puede vender sin internet y se sincroniza al volver, como los demás roles; la diferencia es que imprime el ticket. Mercado Pago necesita internet.",
     entra: "Posnet, con usuario y PIN.",
     necesita: "Una caja asignada.",
   },
@@ -72,6 +79,18 @@ export const DESCRIPCION_ROLES: readonly DescripcionRol[] = [
     entra: "Modo Caja online del login, con email y contraseña.",
     necesita: "Una caja asignada, con su caja de Mercado Pago activada.",
   },
+  {
+    rol: "cashier_mobile",
+    que: "Recorre las mesas con el celular: vende una mesa al precio que cargaste en el plano y le cobra los pedidos (efectivo, QR de Mercado Pago o mixto), descontando el inicio de consumición una vez por cobro. Lo que sobra queda para el próximo pedido de la noche. Varios Cajeros Móviles pueden compartir una caja (por ejemplo, Caja Mesas) para ver el total juntos.",
+    entra: "Modo Caja online del login, con email y contraseña.",
+    necesita: "Una caja asignada (la barra de esa caja prepara los pedidos).",
+  },
+  {
+    rol: "orders",
+    que: "Ve en la barra los pedidos que cobran los Cajeros Móviles: la mesa, qué lleva, cómo se pagó y cuánto se descontó del inicio. Los marca Entregado.",
+    entra: "Modo Caja online del login, con email y contraseña.",
+    necesita: "Una barra asignada (ve los pedidos de las cajas que venden desde ella).",
+  },
 ]
 
 export function etiquetaRol(role: string): string {
@@ -82,9 +101,14 @@ export function esRolPosnet(role: string): role is RolPosnet {
   return (ROLES_POSNET as readonly string[]).includes(role)
 }
 
-// Los que trabajan en una caja (venden): cajero, Caja RRPP y Caja online (comun o RRPP).
+// Los que trabajan en una caja (venden): cajero, Caja RRPP, Caja online (comun o RRPP) y Cajero Movil.
 export function esRolDeCaja(role: string): boolean {
-  return role === "cashier" || role === "cashier_rrpp" || esCajaOnline(role)
+  return role === "cashier" || role === "cashier_rrpp" || esCajaOnline(role) || role === "cashier_mobile"
+}
+
+// Entran con email y contrasena por el modo Caja online del login.
+export function entraComoCajaOnline(role: string): boolean {
+  return esCajaOnline(role) || role === "cashier_mobile" || role === "orders"
 }
 
 // Caja online, comun o RRPP: email y contrasena, cobra con QR de Mercado Pago.
@@ -93,14 +117,14 @@ export function esCajaOnline(role: string): role is "cashier_online" | "cashier_
 }
 
 // Entran con email y contrasena (Supabase Auth) y su rol no se cambia (se
-// crea otro usuario): encargado y Caja online (comun o RRPP).
+// crea otro usuario): encargado, Caja online (comun o RRPP), Cajero Movil y Pedidos.
 export function rolFijo(role: string): boolean {
-  return role === "club_admin" || esCajaOnline(role)
+  return role === "club_admin" || entraComoCajaOnline(role)
 }
 
 // A que se asigna cada rol: una caja, una barra o nada (encargado).
 export type TipoDestino = "caja" | "barra" | null
 export function destinoDeRol(role: string): TipoDestino {
   if (esRolDeCaja(role)) return "caja"
-  return role === "bartender" ? "barra" : null
+  return role === "bartender" || role === "orders" ? "barra" : null
 }

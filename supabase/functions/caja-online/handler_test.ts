@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1.0.13"
+import { assert, assertEquals } from "jsr:@std/assert@1.0.13"
 import { type ClienteMP, ErrorMP, type OrdenMP } from "../_shared/mercadopago.ts"
 import type { Cajero, Cobro } from "./consultas.ts"
 import { crearHandler, type Dependencias, subSinVerificar } from "./handler.ts"
@@ -18,8 +18,13 @@ const OLGA: Cajero = {
   barra: "Barra A",
   posMp: "CAJA1",
   esRrpp: false,
+  esMovil: false,
 }
 const RITA: Cajero = { ...OLGA, nombre: "Rita", esRrpp: true }
+// Cajero Movil (archivo 38): vende mesas y cobra pedidos de mesas
+const MARTA: Cajero = { ...OLGA, nombre: "Marta", caja: "Caja Mesas", posMp: "MESAS", esMovil: true }
+const MESA = "1e000000-0000-0000-0000-000000000005"
+const RESERVA = "c1000000-0000-0000-0000-0000000000e5"
 
 function cobro(extra: Partial<Cobro> = {}): Cobro {
   return {
@@ -36,6 +41,10 @@ function cobro(extra: Partial<Cobro> = {}): Cobro {
     creado: "2026-11-17T03:00:00.000Z",
     ticket: null,
     rrpp: null,
+    tipo: "products",
+    mesa: null,
+    inicio: "0.00",
+    pagaCon: null,
     lineas: [],
     ...extra,
   }
@@ -90,12 +99,16 @@ function armar(
     usuarioDelToken: (t) => Promise.resolve(t === "sesion" ? OLGA.authUserId : null),
     cajero: () => Promise.resolve(opciones.cajero === undefined ? OLGA : opciones.cajero),
     contexto: () => Promise.resolve({ caja: "Caja 1" }),
-    cotizar: (_c, _items, rrpp) => {
-      r.llamadas.push(`cotizar ${rrpp ? rrpp.tipo : "-"}`)
+    cotizar: (_c, _items, rrpp, reserva) => {
+      r.llamadas.push(`cotizar ${rrpp ? rrpp.tipo : "-"}${reserva ? ` reserva ${reserva}` : ""}`)
       return Promise.resolve({ total: "7000" })
     },
-    crearCobro: (_c, id, items, efectivo, rrpp) => {
-      r.llamadas.push(`crear ${id} ${items.length} ${efectivo}${rrpp ? ` ${rrpp.tipo} ${rrpp.valor} ${rrpp.motivo}` : ""}`)
+    crearCobro: (_c, id, items, efectivo, rrpp, movil, pagaCon) => {
+      r.llamadas.push(
+        `crear ${id} ${items.length} ${efectivo}${rrpp ? ` ${rrpp.tipo} ${rrpp.valor} ${rrpp.motivo}` : ""}${
+          movil ? ` movil ${JSON.stringify(movil)}` : ""
+        }${pagaCon ? ` paga con ${pagaCon}` : ""}`,
+      )
       return Promise.resolve(opciones.cobroCreado ?? cobro())
     },
     leerCobro: () => Promise.resolve(actual),
@@ -113,6 +126,18 @@ function armar(
       return Promise.resolve(cobro({ estado: "canceled" }))
     },
     cobros: () => Promise.resolve([]),
+    mesas: () => {
+      r.llamadas.push("mesas")
+      return Promise.resolve([])
+    },
+    reservar: (_c, id, mesa, cliente, telefono) => {
+      r.llamadas.push(`reservar ${id} ${mesa} ${cliente} ${telefono}`)
+      return Promise.resolve()
+    },
+    cancelarReserva: (_c, reserva, motivo) => {
+      r.llamadas.push(`cancelar_reserva ${reserva} ${motivo}`)
+      return Promise.resolve()
+    },
     tokenMP: () => Promise.resolve(opciones.token === undefined ? "APP_USR-token" : opciones.token),
     mp: (t) => {
       r.llamadas.push(`mp ${t}`)
@@ -137,7 +162,7 @@ Deno.test("validar: solo producto y cantidad; precio del aparato descartado; efe
   const v = validarPedido({ accion: "cobrar", id: ID, items: [{ product_id: PROD, quantity: 2, unit_price: 1 }], efectivo: "2000.50" })
   assertEquals(v, {
     ok: true,
-    pedido: { accion: "cobrar", id: ID, items: [{ product_id: PROD, quantity: 2 }], efectivo: "2000.50", rrpp: null },
+    pedido: { accion: "cobrar", id: ID, items: [{ product_id: PROD, quantity: 2 }], efectivo: "2000.50", rrpp: null, movil: null, pagaCon: null },
   })
   assertEquals(validarPedido({ accion: "cobrar", id: ID, items: ITEMS }).ok, true, "sin efectivo = 0")
   for (
@@ -159,6 +184,23 @@ Deno.test("validar: solo producto y cantidad; precio del aparato descartado; efe
 Deno.test("sin sesion o sin ser Caja online activa: 401", async () => {
   assertEquals((await pedir(armar().handler, { accion: "contexto" }, "otro")).status, 401)
   assertEquals((await pedir(armar({ cajero: null }).handler, { accion: "contexto" })).status, 401)
+})
+
+Deno.test("validar: paga con (para el vuelto) mas que el efectivo; igual = sin vuelto", () => {
+  const ok = validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "60000", pagaCon: "70000" })
+  assert(ok.ok && ok.pedido.accion === "cobrar" && ok.pedido.pagaCon === "70000")
+  const igual = validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "60000", pagaCon: 60000 })
+  assert(igual.ok && igual.pedido.accion === "cobrar" && igual.pedido.pagaCon === null)
+  assertEquals(validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "60000", pagaCon: "50000" }).ok, false)
+  assertEquals(validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "0", pagaCon: "1000" }).ok, false)
+  assertEquals(validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "100", pagaCon: "abc" }).ok, false)
+})
+
+Deno.test("cobrar: el paga con llega a la base junto con el cobro", async () => {
+  const { handler, r } = armar({ cobroCreado: cobro({ estado: "approved", mercadopago: "0.00", efectivo: "60000.00" }) })
+  const res = await pedir(handler, { accion: "cobrar", id: ID, items: ITEMS, efectivo: "60000", pagaCon: "70000" })
+  assertEquals(res.status, 200)
+  assert(r.llamadas.some((l) => l.endsWith("paga con 70000")), r.llamadas.join("|"))
 })
 
 Deno.test("cobrar: crea el cobro y la orden QR por la parte de MP, con el id del cobro", async () => {
@@ -261,7 +303,7 @@ Deno.test("cancelar: cancela la orden y el cobro; si ya se pago, queda aprobado"
 Deno.test("validar: beneficio RRPP (free, % o precio fijo), motivo al cobrar, free sin efectivo", () => {
   assertEquals(validarPedido({ accion: "cotizar", items: ITEMS, rrpp: { tipo: "free" } }), {
     ok: true,
-    pedido: { accion: "cotizar", items: ITEMS, rrpp: { tipo: "free", valor: null, motivo: "" } },
+    pedido: { accion: "cotizar", items: ITEMS, rrpp: { tipo: "free", valor: null, motivo: "" }, reserva: null },
   })
   assertEquals(
     validarPedido({ accion: "cobrar", id: ID, items: ITEMS, efectivo: "0", rrpp: { tipo: "percentage", valor: 50, motivo: " VIP " } }),
@@ -273,6 +315,8 @@ Deno.test("validar: beneficio RRPP (free, % o precio fijo), motivo al cobrar, fr
         items: ITEMS,
         efectivo: "0",
         rrpp: { tipo: "percentage", valor: "50", motivo: "VIP" },
+        movil: null,
+        pagaCon: null,
       },
     },
   )
@@ -377,6 +421,9 @@ function dependenciasMinimas(registro: string[]): Dependencias {
     aplicarOrden: no,
     cancelarCobro: no,
     cobros: () => Promise.resolve([]),
+    mesas: () => Promise.resolve([]),
+    reservar: no,
+    cancelarReserva: no,
     tokenMP: () => {
       registro.push("token")
       return Promise.resolve(null)
@@ -424,4 +471,159 @@ Deno.test("cobrar: si el token falla y el cobro es todo en efectivo, no importa"
   const res = await pedir(crearHandler(deps), { accion: "cobrar", id: ID, items: ITEMS, efectivo: "12000" })
   assertEquals(res.status, 200)
   assertEquals((await res.json()).cobro.estado, "approved")
+})
+
+// ---- Cajero Movil (archivo 38) --------------------------------------
+
+Deno.test("validar: venta de mesa sin productos y pedido de una mesa con el inicio", () => {
+  assertEquals(validarPedido({ accion: "cobrar", id: ID, mesa: { id: MESA, cliente: "  Familia Perez " }, efectivo: "0" }), {
+    ok: true,
+    pedido: { accion: "cobrar", id: ID, items: [], efectivo: "0", rrpp: null, movil: { mesa: MESA, cliente: "Familia Perez", monto: null }, pagaCon: null },
+  })
+  assertEquals(
+    validarPedido({ accion: "cobrar", id: ID, items: ITEMS, consumo: { reserva: RESERVA, usar: true }, efectivo: "100" }),
+    {
+      ok: true,
+      pedido: { accion: "cobrar", id: ID, items: ITEMS, efectivo: "100", rrpp: null, movil: { reserva: RESERVA, usar: true }, pagaCon: null },
+    },
+  )
+  assertEquals(validarPedido({ accion: "cotizar", items: ITEMS, consumo: { reserva: RESERVA, usar: "si" } }), {
+    ok: true,
+    pedido: { accion: "cotizar", items: ITEMS, rrpp: null, reserva: RESERVA },
+  })
+  assertEquals(validarPedido({ accion: "mesas" }), { ok: true, pedido: { accion: "mesas" } })
+  for (
+    const malo of [
+      { accion: "cobrar", id: ID, mesa: { id: MESA }, items: ITEMS },
+      { accion: "cobrar", id: ID, mesa: { id: "x" } },
+      { accion: "cobrar", id: ID, mesa: { id: MESA, cliente: "x".repeat(81) } },
+      { accion: "cobrar", id: ID, mesa: { id: MESA }, consumo: { reserva: RESERVA } },
+      { accion: "cobrar", id: ID, items: ITEMS, consumo: { reserva: 5 } },
+      { accion: "cobrar", id: ID, items: ITEMS, consumo: { reserva: RESERVA }, rrpp: { tipo: "free", motivo: "x" } },
+    ]
+  ) {
+    assertEquals(validarPedido(malo).ok, false, JSON.stringify(malo))
+  }
+})
+
+Deno.test("movil: vende la mesa (sin orden si es en efectivo) y le cobra pedidos", async () => {
+  const pagada = cobro({ estado: "approved", mercadopago: "0.00", efectivo: "100000.00", tipo: "table", mesa: 5 })
+  const { handler, r } = armar({ cajero: MARTA, cobroCreado: pagada })
+  const res = await pedir(handler, { accion: "cobrar", id: ID, mesa: { id: MESA, cliente: "Ana" }, efectivo: "100000" })
+  assertEquals(res.status, 200)
+  assertEquals(r.llamadas, [`crear ${ID} 0 100000 movil {"mesa":"${MESA}","cliente":"Ana","monto":null}`])
+  assertEquals(r.ordenesCreadas, [])
+  const pedido = await pedir(handler, { accion: "cobrar", id: ID, items: ITEMS, consumo: { reserva: RESERVA, usar: true } })
+  assertEquals(pedido.status, 200)
+  assertEquals(r.llamadas.at(-1), `crear ${ID} 1 0 movil {"reserva":"${RESERVA}","usar":true}`)
+  assertEquals((await pedir(handler, { accion: "mesas" })).status, 200)
+  assertEquals((await pedir(handler, { accion: "cotizar", items: ITEMS, consumo: { reserva: RESERVA } })).status, 200)
+  assertEquals(r.llamadas.slice(-2), ["mesas", `cotizar - reserva ${RESERVA}`])
+})
+
+Deno.test("movil: el QR de una mesa dice el numero de la mesa", async () => {
+  const descripciones: string[] = []
+  const { handler } = armar({
+    cajero: MARTA,
+    cobroCreado: cobro({ tipo: "table", mesa: 5, efectivo: "0.00", mercadopago: "100000.00", total: "100000.00" }),
+    mp: {
+      crearOrdenQR: (p) => {
+        descripciones.push(p.descripcion)
+        return Promise.resolve(orden({ totalAmount: "100000.00" }))
+      },
+    },
+  })
+  assertEquals((await pedir(handler, { accion: "cobrar", id: ID, mesa: { id: MESA }, efectivo: "0" })).status, 200)
+  assertEquals(descripciones, ["Club A - Mesa 5"])
+})
+
+Deno.test("movil: sin mesa no cobra; una Caja online no vende mesas ni ve el plano", async () => {
+  const movil = armar({ cajero: MARTA })
+  const sinMesa = await pedir(movil.handler, { accion: "cobrar", id: ID, items: ITEMS, efectivo: "0" })
+  assertEquals(sinMesa.status, 422)
+  assertEquals((await sinMesa.json()).code, "sin_mesa")
+  const caja = armar({ cajero: OLGA })
+  for (
+    const cuerpo of [
+      { accion: "mesas" },
+      { accion: "cobrar", id: ID, mesa: { id: MESA }, efectivo: "0" },
+      { accion: "cotizar", items: ITEMS, consumo: { reserva: RESERVA } },
+      { accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez" },
+      { accion: "cancelar_reserva", reserva: RESERVA, motivo: "no vino" },
+    ]
+  ) {
+    const res = await pedir(caja.handler, cuerpo)
+    assertEquals(res.status, 403, JSON.stringify(cuerpo))
+    assertEquals((await res.json()).code, "no_movil")
+  }
+  assertEquals(caja.r.llamadas, [])
+})
+
+// ---- Reservas (archivo 38, 2026-12-09) ------------------------------
+
+Deno.test("validar: sena con monto, reservar y cancelar una reserva", () => {
+  assertEquals(validarPedido({ accion: "cobrar", id: ID, mesa: { id: MESA, monto: "5000.50" }, efectivo: "5000.50" }), {
+    ok: true,
+    pedido: { accion: "cobrar", id: ID, items: [], efectivo: "5000.50", rrpp: null, movil: { mesa: MESA, cliente: null, monto: "5000.50" }, pagaCon: null },
+  })
+  assertEquals(
+    validarPedido({ accion: "reservar", id: ID, mesa: MESA.toUpperCase(), cliente: "  Gomez ", telefono: " +54 11 5555-0000 " }),
+    { ok: true, pedido: { accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez", telefono: "+54 11 5555-0000" } },
+  )
+  assertEquals(validarPedido({ accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez" }), {
+    ok: true,
+    pedido: { accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez", telefono: null },
+  })
+  assertEquals(validarPedido({ accion: "cancelar_reserva", reserva: RESERVA, motivo: " No vino " }), {
+    ok: true,
+    pedido: { accion: "cancelar_reserva", reserva: RESERVA, motivo: "No vino" },
+  })
+  for (
+    const malo of [
+      { accion: "cobrar", id: ID, mesa: { id: MESA, monto: "0" } },
+      { accion: "cobrar", id: ID, mesa: { id: MESA, monto: "-5" } },
+      { accion: "cobrar", id: ID, mesa: { id: MESA, monto: "1.234" } },
+      { accion: "reservar", mesa: MESA, cliente: "Gomez" },
+      { accion: "reservar", id: ID, mesa: "x", cliente: "Gomez" },
+      { accion: "reservar", id: ID, mesa: MESA, cliente: "  " },
+      { accion: "reservar", id: ID, mesa: MESA, cliente: "x".repeat(81) },
+      { accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez", telefono: "llamame" },
+      { accion: "cancelar_reserva", reserva: RESERVA, motivo: " " },
+      { accion: "cancelar_reserva", reserva: "x", motivo: "no vino" },
+      { accion: "cancelar_reserva", reserva: RESERVA, motivo: "x".repeat(201) },
+    ]
+  ) {
+    assertEquals(validarPedido(malo).ok, false, JSON.stringify(malo))
+  }
+})
+
+Deno.test("movil: sena, reservar y cancelar devuelven las mesas", async () => {
+  const pagada = cobro({ estado: "approved", mercadopago: "0.00", efectivo: "5000.00", tipo: "table", mesa: 5 })
+  const { handler, r } = armar({ cajero: MARTA, cobroCreado: pagada })
+  assertEquals((await pedir(handler, { accion: "cobrar", id: ID, mesa: { id: MESA, monto: "5000" }, efectivo: "5000" })).status, 200)
+  assertEquals(r.llamadas.at(-1), `crear ${ID} 0 5000 movil {"mesa":"${MESA}","cliente":null,"monto":"5000"}`)
+  const res = await pedir(handler, { accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez", telefono: "1155550000" })
+  assertEquals(res.status, 200)
+  assertEquals((await res.json()).mesas, [])
+  const can = await pedir(handler, { accion: "cancelar_reserva", reserva: RESERVA, motivo: "No vino" })
+  assertEquals(can.status, 200)
+  assertEquals(r.llamadas.slice(-4), [
+    `reservar ${ID} ${MESA} Gomez 1155550000`,
+    "mesas",
+    `cancelar_reserva ${RESERVA} No vino`,
+    "mesas",
+  ])
+})
+
+Deno.test("movil: una reserva rechazada por la base es un 422 con su mensaje", async () => {
+  const error = Object.assign(new Error("La mesa 5 ya esta reservada o vendida"), { code: "23514" })
+  const h = crearHandler({
+    ...dependenciasMinimas([]),
+    usuarioDelToken: () => Promise.resolve(MARTA.authUserId),
+    cajero: () => Promise.resolve(MARTA),
+    reservar: () => Promise.reject(error),
+  })
+  const res = await pedir(h, { accion: "reservar", id: ID, mesa: MESA, cliente: "Gomez" })
+  assertEquals(res.status, 422)
+  assertEquals((await res.json()).error, "La mesa 5 ya esta reservada o vendida")
 })

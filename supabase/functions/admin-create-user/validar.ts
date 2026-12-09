@@ -16,8 +16,16 @@ export type PedidoPosnet = {
 // Encargado (panel), Caja online (cobra con QR de Mercado Pago, archivo
 // 29) y Caja online RRPP (archivo 33: free y descuento): entran con email y
 // contrasena de Supabase Auth.
-export type RolConEmail = "club_admin" | "cashier_online" | "cashier_online_rrpp"
-const ROLES_CON_EMAIL: readonly string[] = ["club_admin", "cashier_online", "cashier_online_rrpp"]
+// Cajero Movil (vende mesas y cobra pedidos de mesas) y Pedidos (entrega
+// los pedidos de las mesas en su barra), archivo 38: tambien con email.
+export type RolConEmail = "club_admin" | "cashier_online" | "cashier_online_rrpp" | "cashier_mobile" | "orders"
+const ROLES_CON_EMAIL: readonly string[] = [
+  "club_admin",
+  "cashier_online",
+  "cashier_online_rrpp",
+  "cashier_mobile",
+  "orders",
+]
 
 export type PedidoClubAdmin = {
   club_id: string
@@ -99,6 +107,6 @@ export function validarPedido(cuerpo: unknown): ResultadoValidacion {
     return { ok: true, pedido: { club_id, full_name, role: role as RolConEmail, email, password } }
   }
 
-  errores.role = "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online, cashier_online_rrpp o club_admin."
+  errores.role = "Rol invalido: cashier, cashier_rrpp, bartender, cashier_online, cashier_online_rrpp, cashier_mobile, orders o club_admin."
   return { ok: false, errores }
 }

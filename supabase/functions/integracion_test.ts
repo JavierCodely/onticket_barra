@@ -14,6 +14,7 @@ import { cajasActivas, instalar } from "./qr-keys/consultas.ts"
 import * as barraSql from "./barra/consultas.ts"
 import { codigoError } from "./_shared/db.ts"
 import * as cajaOnline from "./caja-online/consultas.ts"
+import * as pedidosSql from "./pedidos/consultas.ts"
 import * as mpCuenta from "./mp-cuenta/consultas.ts"
 import type { OrdenMP } from "./_shared/mercadopago.ts"
 import { ed25519 } from "npm:@noble/curves@1.8.1/ed25519"
@@ -541,8 +542,9 @@ Deno.test({
         assertEquals(Number(q.total), 12000)
 
         const ID = "e0000000-0000-0000-0000-0000000000a1"
-        const c = await cajaOnline.crearCobro(base, olga!, ID, [{ product_id: HEINEKEN, quantity: 2 }], "2000")
-        assertEquals([c.estado, Number(c.efectivo), Number(c.mercadopago)], ["pending", 2000, 10000])
+        // Mixto: $2.000 en efectivo, el cliente paga con $5.000 (vuelto $3.000)
+        const c = await cajaOnline.crearCobro(base, olga!, ID, [{ product_id: HEINEKEN, quantity: 2 }], "2000", null, null, "5000")
+        assertEquals([c.estado, Number(c.efectivo), Number(c.mercadopago), Number(c.pagaCon)], ["pending", 2000, 10000, 5000])
         // Crear y leer van juntos en una transaccion: si la base rechaza el
         // cobro (ya hay uno pendiente), sale SU error (23514 con el mensaje),
         // no el de la lectura que venia atras en la transaccion abortada.
@@ -582,6 +584,8 @@ Deno.test({
           [ID],
         )
         assertEquals([venta.status, Number(venta.total), venta.ticket_number], ["delivered", 12000, "OL-000001"])
+        const [vuelto] = await sql("SELECT cash_tendered::text AS pc, cash_change::text AS v FROM public.v_sales_list WHERE id = $1", [ID])
+        assertEquals([Number(vuelto.pc), Number(vuelto.v)], [5000, 3000], "Ventas ve el vuelto que salio de la caja")
         const [{ n: ventas }] = await sql("SELECT count(*)::int AS n FROM public.sales WHERE id = $1", [ID])
         assertEquals(ventas, 1)
         const [{ n: pagos }] = await sql("SELECT count(*)::int AS n FROM public.sale_payments WHERE sale_id = $1", [ID])
@@ -614,6 +618,142 @@ Deno.test({
         assertEquals(/^OL-\d{6}$/.test(cf.ticket ?? ""), true, `numero de la venta en la misma respuesta: ${cf.ticket}`)
         const [vf] = await sql("SELECT is_rrpp, rrpp_free_cost::text AS costo FROM public.v_sales_list WHERE id = $1", [IDF])
         assertEquals([vf.is_rrpp, Number(vf.costo) > 0], [true, true])
+      })
+
+      await t.step("cajero movil y pedidos: vende la mesa, cobra un pedido con el inicio y Pedidos lo entrega", async () => {
+        const MARTA_AUTH = "dddddddd-0000-0000-0000-0000000000f1"
+        const PAULA_AUTH = "dddddddd-0000-0000-0000-0000000000f2"
+        const CAJA2 = "20000000-0000-0000-0000-000000000002"
+        const HEINEKEN = "40000000-0000-0000-0000-000000000002"
+        const MESA = "1e000000-0000-0000-0000-000000000009"
+        await base.transaccion(async (tx) => {
+          await tx.consulta("RESET ROLE")
+          await tx.consulta("INSERT INTO auth.users (id, email) VALUES ($1, 'marta@test.com'), ($2, 'paula@test.com')", [
+            MARTA_AUTH,
+            PAULA_AUTH,
+          ])
+        })
+        await sql(
+          `INSERT INTO public.users (id, club_id, full_name, role, email, auth_user_id) VALUES
+             ('30000000-0000-0000-0000-0000000000f1', $1, 'Marta', 'cashier_mobile', 'marta@test.com', $2),
+             ('30000000-0000-0000-0000-0000000000f2', $1, 'Paula', 'orders', 'paula@test.com', $3)`,
+          [CLUB, MARTA_AUTH, PAULA_AUTH],
+        )
+        const [{ barra }] = await sql("SELECT inventory_location_id AS barra FROM public.cash_registers WHERE id = $1", [CAJA2])
+        await sql(
+          `INSERT INTO public.staff_assignments (club_id, user_id, cash_register_id, location_id) VALUES
+             ($1, '30000000-0000-0000-0000-0000000000f1', $2, NULL),
+             ($1, '30000000-0000-0000-0000-0000000000f2', NULL, $3)`,
+          [CLUB, CAJA2, barra],
+        )
+        // Stock para el pedido en la barra de la caja
+        await sql(
+          `INSERT INTO public.inventory_movements (club_id, location_id, product_id, movement_type, quantity, note)
+           VALUES ($1, $2, $3, 'adjustment', 5, 'prueba'), ($1, $2, $4, 'adjustment', 5, 'prueba')`,
+          [CLUB, barra, HEINEKEN, CORONA],
+        )
+        // Un combo (2 Heineken) para ver su detalle en Pedidos
+        const COMBO = "40000000-0000-0000-0000-0000000000c1"
+        await sql(`INSERT INTO public.products (id, club_id, name, kind, price, cost) VALUES ($1, $2, 'Combo Heineken', 'combo', 0, 0)`, [
+          COMBO,
+          CLUB,
+        ])
+        await sql(
+          `INSERT INTO public.combo_items (club_id, combo_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, 2, 1000)`,
+          [CLUB, COMBO, HEINEKEN],
+        )
+        await sql(`INSERT INTO public.venue_floors (id, club_id, name) VALUES ('f1000000-0000-0000-0000-0000000000f9', $1, 'PB')`, [CLUB])
+        await sql(
+          `INSERT INTO public.venue_items (id, club_id, floor_id, kind, x, y, width, height, table_number, price, consumption_amount)
+           VALUES ($1, $2, 'f1000000-0000-0000-0000-0000000000f9', 'table', 2, 2, 1, 1, 9, 100000, 50000)`,
+          [MESA, CLUB],
+        )
+
+        const marta = await cajaOnline.cajeroDe(base, MARTA_AUTH)
+        assertEquals([marta?.esMovil, marta?.caja, marta?.esRrpp], [true, "Caja 2", false])
+        const mesas = await cajaOnline.mesas(base, marta!)
+        const m9 = mesas.find((m) => m.numero === 9)
+        assertEquals([Number(m9?.precio), Number(m9?.inicio), m9?.reserva], [100000, 50000, null])
+
+        const VENTA_MESA = "e0000000-0000-0000-0000-0000000000f1"
+        const vm = await cajaOnline.crearCobro(base, marta!, VENTA_MESA, [], "100000", null, { mesa: MESA, cliente: "Perez", monto: null })
+        assertEquals([vm.estado, vm.tipo, vm.mesa, Number(vm.total)], ["approved", "table", 9, 100000])
+        const reserva = (await cajaOnline.mesas(base, marta!)).find((m) => m.numero === 9)
+        assertEquals([reserva?.reserva, Number(reserva?.saldo), reserva?.vendidaPor], [VENTA_MESA, 50000, "Marta"])
+
+        const q = await cajaOnline.cotizar(base, marta!, [{ product_id: HEINEKEN, quantity: 1 }], null, VENTA_MESA)
+        assertEquals(Number(q.saldoInicio), 50000)
+        const PEDIDO = "e0000000-0000-0000-0000-0000000000f2"
+        const ITEMS_PEDIDO = [
+          { product_id: HEINEKEN, quantity: 1 },
+          { product_id: COMBO, quantity: 1 },
+          { product_id: CORONA, quantity: 2 },
+        ]
+        const pd = await cajaOnline.crearCobro(base, marta!, PEDIDO, ITEMS_PEDIDO, "0", null, {
+          reserva: VENTA_MESA,
+          usar: true,
+        })
+        assertEquals([pd.estado, pd.mesa, Number(pd.inicio), Number(pd.efectivo)], ["approved", 9, Number(pd.total), 0])
+        const cobros = await cajaOnline.cobrosDeLaNoche(base, marta!)
+        assertEquals(cobros.map((c) => c.id).sort(), [VENTA_MESA, PEDIDO], "el Cajero Movil ve solo los suyos")
+
+        const paula = await pedidosSql.atiendeDe(base, PAULA_AUTH)
+        assertEquals(paula?.nombre, "Paula")
+        assertEquals(await pedidosSql.atiendeDe(base, MARTA_AUTH), null)
+        assert(await pedidosSql.noche(base, paula!))
+        const lista = await pedidosSql.pedidos(base, paula!)
+        assertEquals(
+          lista.map((p) => [p.venta, p.mesa, p.estado, Number(p.inicio), p.cajero]),
+          [[PEDIDO, 9, "pending", Number(pd.total), "Marta"]],
+        )
+        // Cada linea con su cantidad y si es normal, combo (con lo que lleva) o promocion
+        const porNombre = Object.fromEntries(lista[0].lineas.map((l) => [l.nombre, l]))
+        assertEquals(Object.keys(porNombre).sort(), ["Combo Heineken", "Corona", "Heineken"])
+        assertEquals([porNombre["Heineken"].tipo, porNombre["Heineken"].cantidad, porNombre["Heineken"].componentes], ["normal", 1, []])
+        assertEquals([porNombre["Combo Heineken"].tipo, porNombre["Combo Heineken"].componentes], ["combo", [{ nombre: "Heineken", cantidad: 2 }]])
+        assertEquals([porNombre["Corona"].tipo, porNombre["Corona"].cantidad, porNombre["Corona"].promocion], ["promocion", 2, "2x1 Corona online"])
+        assertEquals(await pedidosSql.entregar(base, paula!, PEDIDO), "delivered")
+        assertEquals(await pedidosSql.entregar(base, paula!, PEDIDO), "already")
+        assertEquals((await pedidosSql.pedidos(base, paula!))[0].entregadoPor, "Paula")
+        const ajena = await pedidosSql.entregar(base, paula!, VENTA_MESA).then(() => null, (e) => codigoError(e))
+        assertEquals(ajena, "23514", "la venta de la mesa no es un pedido")
+
+        // El Cajero Movil cobra con la caja de Mercado Pago de su caja (como la Caja online)
+        assertEquals((await cajaOnline.cajeroDe(base, MARTA_AUTH))?.posMp, "CAJA2", "usa la de su caja")
+
+        // Reservas (2026-12-09): reservar sin cobrar, senar y cancelar
+        const MESA10 = "1e000000-0000-0000-0000-00000000000a"
+        await sql(
+          `INSERT INTO public.venue_items (id, club_id, floor_id, kind, x, y, width, height, table_number, price)
+           VALUES ($1, $2, 'f1000000-0000-0000-0000-0000000000f9', 'table', 4, 2, 1, 1, 10, 20000)`,
+          [MESA10, CLUB],
+        )
+        const RES = "b0000000-0000-0000-0000-0000000000f1"
+        await cajaOnline.reservarMesa(base, marta!, RES, MESA10, "Gomez", "1155550000")
+        await cajaOnline.reservarMesa(base, marta!, RES, MESA10, "Gomez", null) // reintento
+        let m10 = (await cajaOnline.mesas(base, marta!)).find((m) => m.numero === 10)
+        assertEquals([m10?.estado, m10?.reserva, m10?.telefono, m10?.pagado, m10?.nocheAbierta], [
+          "reserved",
+          RES,
+          "1155550000",
+          "0.00",
+          true,
+        ])
+        const sena = await cajaOnline.crearCobro(base, marta!, "e0000000-0000-0000-0000-0000000000f3", [], "5000", null, {
+          mesa: MESA10,
+          cliente: null,
+          monto: "5000",
+        })
+        assertEquals([sena.estado, Number(sena.total)], ["approved", 5000])
+        m10 = (await cajaOnline.mesas(base, marta!)).find((m) => m.numero === 10)
+        assertEquals([m10?.estado, Number(m10?.pagado), Number(m10?.precioReserva)], ["deposit", 5000, 20000])
+        const conPlata = await cajaOnline.cancelarReserva(base, marta!, RES, "no vino").then(() => null, (e) => codigoError(e))
+        assertEquals(conPlata, "23514", "con sena la cancela el encargado")
+        const RES2 = "b0000000-0000-0000-0000-0000000000f2"
+        await cajaOnline.reservarMesa(base, marta!, RES2, MESA, "Otro", null).then(
+          () => assert(false, "la mesa 9 ya esta vendida"),
+          (e) => assertEquals(codigoError(e), "23514"),
+        )
       })
 
       await t.step("auditoria y secretos: las privadas solo estan en Vault", async () => {

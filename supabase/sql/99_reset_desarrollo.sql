@@ -38,6 +38,9 @@ DROP FUNCTION IF EXISTS public.dashboard_night_sales(uuid, uuid, uuid, text);
 DROP FUNCTION IF EXISTS public.dashboard_night_window(uuid, uuid, uuid, text);
 
 DROP VIEW IF EXISTS
+    public.v_table_bookings,          -- 38
+    public.v_table_booking_issues,
+    public.v_mobile_orders,
     public.v_dashboard_nights,
     public.v_online_charge_issues,
     public.v_online_charges,
@@ -67,7 +70,14 @@ DROP VIEW IF EXISTS
     public.v_sale_item_financials_net,     -- version anterior
     public.v_sale_item_financials;
 
+-- Plano y mesas (37)
+DROP FUNCTION IF EXISTS public.venue_floor_save(uuid, integer, jsonb, jsonb, jsonb);
+
 DROP TABLE IF EXISTS
+    public.table_bookings,
+    public.venue_items,
+    public.venue_sectors,
+    public.venue_floors,
     public.online_charges,
     public.mp_accounts,
     public.bar_stock_transfers,
@@ -124,6 +134,15 @@ END;
 $$;
 
 -- Funciones internas
+DROP FUNCTION IF EXISTS private.table_booking_audit();
+DROP FUNCTION IF EXISTS private.table_booking_before_write();
+DROP FUNCTION IF EXISTS private.venue_item_before_write();
+DROP FUNCTION IF EXISTS private.venue_sector_after_write();
+DROP FUNCTION IF EXISTS private.venue_sector_before_write();
+DROP FUNCTION IF EXISTS private.venue_floor_after_write();
+DROP FUNCTION IF EXISTS private.venue_floor_before_write();
+DROP FUNCTION IF EXISTS private.venue_point_in_polygon(numeric, numeric, jsonb);
+DROP FUNCTION IF EXISTS private.venue_polygon_ok(jsonb);
 DROP FUNCTION IF EXISTS private.online_charge_cancel(uuid, uuid);
 DROP FUNCTION IF EXISTS private.online_charge_settle(uuid, uuid, text, text, text, text, numeric);
 DROP FUNCTION IF EXISTS private.online_charge_attach_order(uuid, uuid, text, text);
@@ -139,6 +158,19 @@ DROP FUNCTION IF EXISTS private.online_taxes(uuid, numeric, numeric, numeric, nu
 DROP FUNCTION IF EXISTS private.online_taxes(uuid, numeric, numeric, numeric);
 DROP FUNCTION IF EXISTS private.online_quote(uuid, uuid, jsonb, timestamptz);
 DROP FUNCTION IF EXISTS private.online_cashier(uuid);
+DROP FUNCTION IF EXISTS private.mobile_cashier(uuid);                       -- 38
+DROP FUNCTION IF EXISTS private.table_booking_paid(uuid, uuid);
+DROP FUNCTION IF EXISTS private.table_booking_current(uuid, uuid);
+DROP FUNCTION IF EXISTS private.mobile_table_reserve(uuid, uuid, uuid, text, text);
+DROP FUNCTION IF EXISTS private.mobile_booking_cancel(uuid, uuid, text);
+DROP FUNCTION IF EXISTS private.table_bookings_on_night();
+DROP FUNCTION IF EXISTS private.orders_staff(uuid);
+DROP FUNCTION IF EXISTS private.table_credit_left(uuid, uuid);
+DROP FUNCTION IF EXISTS private.mobile_tables(uuid);
+DROP FUNCTION IF EXISTS private.mobile_charge_create(uuid, uuid, uuid, text, uuid, jsonb, boolean, numeric, numeric);
+DROP FUNCTION IF EXISTS private.mobile_charge_cancel(uuid, uuid);
+DROP FUNCTION IF EXISTS private.online_charge_set_cash_tendered(uuid, uuid, numeric);
+DROP FUNCTION IF EXISTS private.order_deliver(uuid, uuid);
 DROP FUNCTION IF EXISTS private.mp_credentials_for(uuid);
 DROP FUNCTION IF EXISTS private.mp_account_disconnect(uuid, text, uuid);
 DROP FUNCTION IF EXISTS private.mp_account_install(uuid, text, text, boolean, text, text, text, uuid);
