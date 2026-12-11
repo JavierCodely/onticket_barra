@@ -180,8 +180,9 @@ mutate "cambio cargado con la noche cerrada" sql/12_noches_y_cambio.sql \
 mutate "efectivo esperado sin el cambio" $F38 \
     "COALESCE(f.opening_float, 0) + COALESCE(f.added_float, 0) + COALESCE(pay.cash_sales, 0) AS expected_cash" \
     "COALESCE(pay.cash_sales, 0) AS expected_cash"
-mutate "venta despues de parar no se marca" sql/33_caja_online_rrpp.sql \
-    "COALESCE(s.created_at_device > n.ended_at, false)" "false"
+mutate "venta despues de parar no se marca" $F38 \
+    "(s.night_id IS NULL OR COALESCE(s.created_at_device > n.ended_at, false)) AS outside_night" \
+    "(s.night_id IS NULL) AS outside_night"
 mutate "ventas sin tiempo real" sql/12_noches_y_cambio.sql \
     "ARRAY['sales', 'sale_payments', 'club_nights', 'cash_register_floats'] LOOP" \
     "ARRAY['sale_payments', 'club_nights', 'cash_register_floats'] LOOP"
@@ -368,7 +369,7 @@ mutate "free sin costo en el reporte" sql/24_caja_rrpp.sql \
 mutate "descuento RRPP contado como promocion" sql/24_caja_rrpp.sql \
     "(CASE WHEN si.promotion_id IS NOT NULL THEN si.discount_amount ELSE 0 END)::numeric(12,2) AS promotion_discount" \
     "si.discount_amount AS promotion_discount"
-# (v_sales_list y la asignacion de personal las reemplaza el archivo 33: se mutan ahi)
+# (v_sales_list la reemplaza el archivo 38 y la asignacion de personal el 33: se mutan ahi)
 mutate "venta RRPP no marcada en la lista" $F38 \
     "       s.is_rrpp,\n       COALESCE(r.free_cost, 0)" "       false AS is_rrpp,\n       COALESCE(r.free_cost, 0)"
 mutate "reporte RRPP de otro club visible" sql/24_caja_rrpp.sql \
