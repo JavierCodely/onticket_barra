@@ -8,8 +8,8 @@
 // free y descuento sobre todo el carrito; con impuestos desde el archivo 34), activa y con una caja activa
 // asignada: club, caja y barra salen de la base, nunca del pedido.
 //
-//   contexto  productos con el precio de su barra (sin costo), noche, cuenta de MP
-//   cotizar   lo calcula la base (precio de barra, promocion)
+//   contexto  productos con su precio (sin costo), noche, cuenta de MP
+//   cotizar   lo calcula la base (precio del producto, promocion)
 //   cobrar    crea el cobro; si hay parte de MP crea la orden QR (idempotente por id)
 //   estado    lee la orden en Mercado Pago y la aplica (respaldo del webhook)
 //   cancelar  cancela la orden en MP y el cobro (si MP ya cobro, queda aprobado)

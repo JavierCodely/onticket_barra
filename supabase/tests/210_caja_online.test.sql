@@ -2,7 +2,7 @@
 --   * Rol cashier_online: email (Supabase Auth), sin PIN, rol fijo, no ve el panel.
 --   * Cuenta de Mercado Pago por club: secretos en Vault, nunca en tablas ni
 --     en la auditoria; reemplazar retira la anterior y borra sus secretos.
---   * Cotizacion de la base: precio de la barra, mejor promocion, impuestos
+--   * Cotizacion de la base: precio del producto, mejor promocion, impuestos
 --     una vez por carrito y proporcionales (pago mixto MP + efectivo).
 --   * Cobro: pendiente -> aprobado con la venta entregada (stock, pagos,
 --     impuestos, retiro); reintento sin duplicar; monto distinto sin venta;
@@ -26,9 +26,9 @@ INSERT INTO public.inventory_movements (club_id, location_id, product_id, moveme
     ('c0000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a',
      '40000000-0000-0000-0000-000000000001', 'adjustment', 1);
 
--- Heineken cuesta 7000 en la Barra A; Corona 2x1; impuesto 6 % con Mercado Pago.
-INSERT INTO public.product_location_prices (club_id, product_id, location_id, price) VALUES
-    ('c0000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', 7000);
+-- Heineken cuesta 7000 (un solo precio para todas las barras);
+-- Corona 2x1; impuesto 6 % con Mercado Pago.
+UPDATE public.products SET price = 7000 WHERE id = '40000000-0000-0000-0000-000000000002';
 INSERT INTO public.promotions (id, club_id, product_id, name, kind, buy_quantity, pay_quantity) VALUES
     ('70000000-0000-0000-0000-0000000000d1', 'c0000000-0000-0000-0000-00000000000a',
      '40000000-0000-0000-0000-000000000001', '2x1 Corona', 'nxm', 2, 1);
@@ -184,14 +184,14 @@ BEGIN
         '[{"product_id": "40000000-0000-0000-0000-000000000001", "quantity": 1},
           {"product_id": "40000000-0000-0000-0000-000000000002", "quantity": 1},
           {"product_id": "40000000-0000-0000-0000-000000000001", "quantity": 1}]');
-    ASSERT (q ->> 'total')::numeric = 12000, 'Total: Corona 2x1 (5000) + Heineken de barra (7000), fue ' || (q ->> 'total');
+    ASSERT (q ->> 'total')::numeric = 12000, 'Total: Corona 2x1 (5000) + Heineken (7000), fue ' || (q ->> 'total');
     ASSERT jsonb_array_length(q -> 'lines') = 2, 'Las lineas repetidas se suman';
     ASSERT (SELECT (l ->> 'discount_amount')::numeric FROM jsonb_array_elements(q -> 'lines') l
              WHERE l ->> 'product_id' = '40000000-0000-0000-0000-000000000001') = 5000, 'Descuento 2x1';
     ASSERT (SELECT l ->> 'promotion_name' FROM jsonb_array_elements(q -> 'lines') l
              WHERE l ->> 'product_id' = '40000000-0000-0000-0000-000000000001') = '2x1 Corona', 'Foto de la promocion';
     ASSERT (SELECT (l ->> 'unit_price')::numeric FROM jsonb_array_elements(q -> 'lines') l
-             WHERE l ->> 'product_id' = '40000000-0000-0000-0000-000000000002') = 7000, 'Precio de la barra';
+             WHERE l ->> 'product_id' = '40000000-0000-0000-0000-000000000002') = 7000, 'Precio del producto';
     ASSERT (SELECT l -> 'promotion_id' FROM jsonb_array_elements(q -> 'lines') l
              WHERE l ->> 'product_id' = '40000000-0000-0000-0000-000000000002') = 'null'::jsonb,
            'La promocion de otra barra no vale en esta caja';

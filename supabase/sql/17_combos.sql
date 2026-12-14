@@ -3,7 +3,7 @@
 -- Requiere: 01 a 16
 --
 -- Un combo es un PRODUCTO con kind = 'combo' (asi tiene foto, categoria,
--- activo/inactivo y precio por barra, archivo 16, sin repetir nada).
+-- y activo/inactivo, sin repetir nada).
 -- Su composicion va en combo_items: que producto, cuantas unidades y a que
 -- precio individual se vende dentro del combo.
 --
@@ -12,7 +12,6 @@
 --
 -- Los dos los mantiene la base: nadie los escribe a mano. Un cambio de
 -- costo de un producto actualiza el costo de los combos que lo usan.
--- El precio por barra de un combo es un solo precio (archivo 16).
 --
 -- STOCK (regla 10): un combo no tiene stock propio. Al venderse:
 --   - se guarda la FOTO de su composicion en sale_item_components;

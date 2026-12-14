@@ -24,18 +24,15 @@ const ITEMS = [
   { id: "i1", combo_id: "c1", product_id: "p1", quantity: 1, unit_price: 6000 },
   { id: "i2", combo_id: "c1", product_id: "p2", quantity: 2, unit_price: 1500 },
 ]
-const VIP = { id: "l3", name: "Barra VIP", kind: "bar", active: true }
 
 type Respuesta = { data: unknown; error: unknown }
 const ok = (data: unknown): Respuesta => ({ data, error: null })
 
-function cliente(extra: { products?: Respuesta[]; combo_items?: Respuesta[]; product_location_prices?: Respuesta[] } = {}, combos = [COMBO], items = ITEMS) {
+function cliente(extra: { products?: Respuesta[]; combo_items?: Respuesta[] } = {}, combos = [COMBO], items = ITEMS) {
   return crearClienteFalso(SESION_DE_PRUEBA, {
     // 1) combos  2) productos  y despues lo que prepare cada prueba
     products: [ok(combos), ok([AGUA, COCA, FERNET]), ...(extra.products ?? [])],
     combo_items: [ok(items), ...(extra.combo_items ?? [])],
-    inventory_locations: [ok([VIP])],
-    product_location_prices: [ok([{ id: "pb1", product_id: "c1", location_id: "l3", price: 10000 }]), ...(extra.product_location_prices ?? [])],
   })
 }
 
@@ -104,14 +101,13 @@ describe("combos: cuentas del formulario", () => {
 })
 
 describe("Combos (pantalla)", () => {
-  it("lista cada combo con sus productos, costo, precio (y de barra) y margen", async () => {
+  it("lista cada combo con sus productos, costo, precio y margen", async () => {
     render(<CombosPage client={cliente().client} clubId={CLUB} />)
     const fila = (await screen.findByText("Fernet con 2 Cocas")).closest("tr")!
     expect(fila).toHaveTextContent("1 × Fernet")
     expect(fila).toHaveTextContent("2 × Coca-Cola")
     expect(fila).toHaveTextContent("$2.500,00")
     expect(fila).toHaveTextContent("$9.000,00")
-    expect(fila).toHaveTextContent("Barra VIP: $10.000,00")
     expect(fila).toHaveTextContent("$6.500,00")
     expect(fila).toHaveTextContent("72,2 %")
     expect(within(fila).getByRole("button", { name: "Editar Fernet con 2 Cocas" })).toBeEnabled()
@@ -196,8 +192,6 @@ describe("Combos (pantalla)", () => {
     const falso = crearClienteFalso(SESION_DE_PRUEBA, {
       products: [ok([]), ok([QUILMES, COCA, FERNET].map((x) => (x === COCA ? { ...x, category_id: "k2" } : x)))],
       combo_items: [ok([])],
-      inventory_locations: [ok([VIP])],
-      product_location_prices: [ok([])],
       product_categories: [ok([cervezas, bebidas])],
     })
     render(<CombosPage client={falso.client} clubId={CLUB} />)
@@ -263,9 +257,9 @@ describe("Combos (pantalla)", () => {
     render(<CombosPage client={falso.client} clubId={CLUB} />)
     await userEvent.click(await screen.findByRole("button", { name: "Editar Fernet con 2 Cocas" }))
     const dialogo = await screen.findByRole("dialog")
-    // Foto y precio por barra tambien estan en Editar
+    // La foto tambien esta en Editar; el precio es uno solo (sin precio por barra)
     expect(within(dialogo).getByRole("region", { name: "Foto del producto" })).toBeInTheDocument()
-    expect(within(dialogo).getByLabelText("Barra VIP")).toHaveValue("10000")
+    expect(within(dialogo).queryByText(/precio(s)? por barra/i)).toBeNull()
 
     const nombre = within(dialogo).getByLabelText("Nombre")
     await userEvent.clear(nombre)
@@ -283,30 +277,6 @@ describe("Combos (pantalla)", () => {
     expect(borrado).toMatchObject({ tabla: "combo_items", operacion: "delete", filtros: [{ metodo: "in", args: ["id", ["i1"]] }] })
     expect(cambio).toMatchObject({ tabla: "combo_items", operacion: "update", fila: { quantity: 3, unit_price: "1500.00" } })
     expect(screen.getByText("Fernet + 3 Cocas").closest("tr")).toHaveTextContent("3 × Coca-Cola")
-  })
-
-  it("EDITAR: guardar el precio por barra solo guarda ese precio (no el combo) y el modal sigue abierto", async () => {
-    const falso = cliente({
-      product_location_prices: [ok(null), ok([{ id: "pb1", product_id: "c1", location_id: "l3", price: 12000 }])],
-    })
-    render(<CombosPage client={falso.client} clubId={CLUB} />)
-    await userEvent.click(await screen.findByRole("button", { name: "Editar Fernet con 2 Cocas" }))
-    const dialogo = await screen.findByRole("dialog")
-    // El editor de precio por barra no puede quedar dentro del formulario del combo
-    expect(within(dialogo).getByLabelText("Barra VIP").closest("form")?.querySelector("button[type=submit]")).toHaveTextContent(
-      "Guardar precios por barra",
-    )
-
-    await userEvent.clear(within(dialogo).getByLabelText("Barra VIP"))
-    await userEvent.type(within(dialogo).getByLabelText("Barra VIP"), "12000")
-    await userEvent.click(within(dialogo).getByRole("button", { name: "Guardar precios por barra" }))
-
-    expect(await within(dialogo).findByRole("status")).toBeInTheDocument()
-    expect(screen.getByRole("dialog")).toBeInTheDocument()
-    expect(falso.escrituras).toMatchObject([
-      { tabla: "product_location_prices", operacion: "update", fila: { price: "12000" } },
-    ])
-    expect(falso.escrituras.some((w) => w.tabla === "products" || w.tabla === "combo_items")).toBe(false)
   })
 
   it("inhabilitar un combo no lo borra", async () => {

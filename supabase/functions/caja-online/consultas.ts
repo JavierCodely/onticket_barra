@@ -179,18 +179,16 @@ async function cambiarYLeer(
   return aCobro(f[2][0])
 }
 
-// Productos que vende la caja, con el precio de su barra. Sin costo.
+// Productos que vende la caja, con su precio (uno solo para todas las barras). Sin costo.
 export async function contexto(base: Base, c: Cajero) {
   return await base.transaccion(async (tx) => {
     const [noche, cuenta, productos, categorias, pendiente, promociones] = await Promise.all([
       tx.consulta("SELECT id FROM public.club_nights WHERE club_id = $1 AND ended_at IS NULL", [c.clubId]),
       tx.consulta("SELECT nickname, live_mode FROM public.mp_accounts WHERE club_id = $1 AND active", [c.clubId]),
       tx.consulta(
-        `SELECT p.id, p.name, p.kind, COALESCE(plp.price, p.price)::text AS price, p.category_id, p.image_url,
+        `SELECT p.id, p.name, p.kind, p.price::text AS price, p.category_id, p.image_url,
                 COALESCE(st.available, 0) AS stock
            FROM public.products p
-           LEFT JOIN public.product_location_prices plp
-                  ON plp.product_id = p.id AND plp.club_id = p.club_id AND plp.location_id = $2
            -- Disponible en la barra (archivo 30): saldo menos lo reservado por cobros pendientes
            LEFT JOIN private.online_bar_stock($1, $2) st ON st.product_id = p.id
           WHERE p.club_id = $1 AND p.active AND p.deleted_at IS NULL

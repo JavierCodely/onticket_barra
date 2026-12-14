@@ -111,12 +111,12 @@ BEGIN
     ASSERT NOT has_column_privilege('authenticated', 'public.users', 'locked_until', 'SELECT'),    'locked_until expuesto al panel';
 
     -- 12) El panel no puede BORRAR nada, salvo metodos de pago de un impuesto
-    --     asignaciones de personal (15), precios de barra (16) y productos
+    --     asignaciones de personal (15) y productos
     --     de un combo (17): quitar = borrar, queda auditado
     SELECT string_agg(c.relname, ', ') INTO v_missing
       FROM pg_class c
      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
-       AND c.relname NOT IN ('tax_payment_methods', 'staff_assignments', 'product_location_prices', 'combo_items', 'promotion_locations')
+       AND c.relname NOT IN ('tax_payment_methods', 'staff_assignments', 'combo_items', 'promotion_locations')
        AND has_table_privilege('authenticated', c.oid, 'DELETE, TRUNCATE');
     ASSERT v_missing IS NULL, 'El panel puede borrar en: ' || v_missing;
 
@@ -186,8 +186,8 @@ BEGIN
      WHERE pt.pubname = 'powersync'
        AND pt.tablename IN ('platform_admins', 'audit_log', 'inventory_movements', 'stock_alerts');
     ASSERT v_missing IS NULL, 'Tablas internas publicadas a PowerSync: ' || v_missing;
-    ASSERT (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'powersync') = 28,
-           'La publicacion powersync debe tener 28 tablas (actualizar 09, 12, 13, 15, 16, 17, 18, 23, 24, 25, 28 y esta prueba juntos)';
+    ASSERT (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'powersync') = 27,
+           'La publicacion powersync debe tener 27 tablas (actualizar 09, 12, 13, 15, 17, 18, 23, 24, 25, 28, powersync_publicacion.sql y esta prueba juntos)';
 
     -- 19 bis) Realtime: el panel ve en vivo ventas, pagos, noches y cambio
     SELECT string_agg(t.name, ', ') INTO v_missing

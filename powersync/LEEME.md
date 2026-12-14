@@ -12,7 +12,7 @@ PowerSync es el servicio que copia los datos del club a cada **posnet** y los ma
 
 ### 1. Preparar la base de Supabase (SQL Editor)
 
-Ejecutá `27_controles_posnet.sql` y `28_recargas_barra.sql` (si faltan) y `09_powersync.sql`. El `09` crea la publicación `powersync`, la lista de las 28 tablas que se replican.
+Ejecutá `27_controles_posnet.sql` y `28_recargas_barra.sql` (si faltan) y `09_powersync.sql`. El `09` crea la publicación `powersync`, la lista de las 27 tablas que se replican.
 
 ### 2. Crear la instancia en PowerSync Cloud
 

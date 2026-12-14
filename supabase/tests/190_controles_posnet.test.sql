@@ -5,19 +5,17 @@
 --     aparecen en v_pos_upload_issues. No se rechaza (regla 15).
 --   * M2: el costo del catalogo al recibir queda en sale_items; un
 --     unit_cost distinto aparece en el control (tambien en Caja RRPP).
---   * M3: nombre, precio (el de la barra si tiene) y costo del producto
+--   * M3: nombre, precio (uno solo para todas las barras) y costo del producto
 --     entregado en una sustitucion salen del catalogo, no del aparato.
 --   * Panel solo lee el control; aislamiento; anon.
 BEGIN;
 \ir fixture.sql
 
--- Una segunda barra del club A, sin precios propios
+-- Una segunda barra del club A
 INSERT INTO public.inventory_locations (id, club_id, name, kind) VALUES
     ('10000000-0000-0000-0000-00000000000c', 'c0000000-0000-0000-0000-00000000000a', 'Barra VIP', 'bar');
--- La Barra A cobra la Heineken a 6500 (precio por barra)
-INSERT INTO public.product_location_prices (club_id, product_id, location_id, price) VALUES
-    ('c0000000-0000-0000-0000-00000000000a', '40000000-0000-0000-0000-000000000002',
-     '10000000-0000-0000-0000-00000000000a', 6500);
+-- La Heineken vale 6500 en todas las barras (un solo precio para todas las barras)
+UPDATE public.products SET price = 6500 WHERE id = '40000000-0000-0000-0000-000000000002';
 
 SELECT public.t_as_service();   -- pos-upload
 -- Turno abierto por Juan desde la Caja 1 (token de la Caja 1)
@@ -115,12 +113,12 @@ BEGIN
     SELECT * INTO s FROM public.sale_item_substitutions WHERE id = '63900000-0000-0000-0000-000000000001';
     ASSERT s.substitute_product_name = 'Heineken', 'El nombre del entregado sale del catalogo';
     ASSERT s.substitute_unit_cost = 2000, 'El costo del entregado sale del catalogo (regla 20)';
-    ASSERT s.substitute_unit_price = 6500, 'El precio del entregado es el de la barra que lo entrega';
+    ASSERT s.substitute_unit_price = 6500, 'El precio del entregado es el del producto, no el que manda el aparato';
     ASSERT s.cost_difference = 1000, 'Costo extra para el club = 2000 - 1000';
     ASSERT s.price_difference = 1500, 'Diferencia de lista = 6500 - 5000';
 END $$;
 
--- En otra barra (sin precio propio) vale el precio general
+-- En otra barra vale el mismo precio (no hay precio por barra)
 INSERT INTO public.sale_items (id, club_id, sale_id, product_id, product_name, quantity, unit_price, unit_cost, line_total) VALUES
  ('62900000-0000-0000-0000-000000000004','c0000000-0000-0000-0000-00000000000a','61900000-0000-0000-0000-000000000001',
   '40000000-0000-0000-0000-000000000001','Corona',1,5000,1000,5000);
@@ -135,7 +133,7 @@ INSERT INTO public.sale_item_substitutions (id, club_id, sale_id, sale_item_id, 
 SELECT public.t_logout();
 DO $$ BEGIN
     ASSERT (SELECT substitute_unit_price FROM public.sale_item_substitutions
-             WHERE id = '63900000-0000-0000-0000-000000000002') = 6000, 'Sin precio de barra: el general';
+             WHERE id = '63900000-0000-0000-0000-000000000002') = 6500, 'Otra barra: el mismo precio del producto';
 END $$;
 
 -- ---------------------------------------------------------------------

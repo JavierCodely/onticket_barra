@@ -8,7 +8,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input"
 import { CatalogoProductos, GRILLA_CATALOGO, PANTALLA_COMPLETA } from "@/features/club/CatalogoProductos"
 import { FiltroCategorias, SIN_CATEGORIA, TODAS } from "@/features/club/FiltroCategorias"
-import { PreciosPorBarra } from "@/features/club/PreciosPorBarra"
 import { FotoProductoEditor, Miniatura } from "@/features/club/ProductosPage"
 import { Selector } from "@/features/club/Selector"
 import {
@@ -18,13 +17,10 @@ import {
   crearCombo,
   listarCategorias,
   listarComboItems,
-  listarPreciosBarra,
   listarProductos,
-  listarUbicaciones,
   type Categoria,
   type ComboItem,
   type Producto,
-  type Ubicacion,
 } from "@/lib/datos"
 import {
   aCentavos,
@@ -37,8 +33,7 @@ import {
   type ErroresCombo,
   type LineaCombo,
 } from "@/lib/combos"
-import { aTexto, formatearMonto, valorEditable } from "@/lib/formato"
-import type { PrecioBarra } from "@/lib/precios-barra"
+import { formatearMonto, valorEditable } from "@/lib/formato"
 
 type Props = {
   client: SupabaseClient
@@ -55,9 +50,6 @@ export function CombosPage({ client, clubId }: Props) {
   const [productos, setProductos] = useState<Producto[]>([])
   const [items, setItems] = useState<ComboItem[]>([])
   const [categorias, setCategorias] = useState<Categoria[]>([])
-  const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([])
-  const [preciosBarra, setPreciosBarra] = useState<PrecioBarra[]>([])
-  const [preciosBarraError, setPreciosBarraError] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filtro, setFiltro] = useState(TODAS)
@@ -65,34 +57,24 @@ export function CombosPage({ client, clubId }: Props) {
   const [editando, setEditando] = useState<Producto | null>(null)
 
   const cargar = useCallback(async () => {
-    // En paralelo con el resto; si falla, la lista se ve igual.
-    const precios = listarPreciosBarra(client, clubId).then(
-      (valor) => ({ ok: true as const, valor }),
-      () => ({ ok: false as const, valor: [] }),
-    )
     setCargando(true)
     setError(null)
     try {
-      const [c, p, i, cat, u] = await Promise.all([
+      const [c, p, i, cat] = await Promise.all([
         listarProductos(client, clubId, "combo"),
         listarProductos(client, clubId, "product"),
         listarComboItems(client, clubId),
         listarCategorias(client, clubId),
-        listarUbicaciones(client, clubId),
       ])
       setCombos(c)
       setProductos(p)
       setItems(i)
       setCategorias(cat)
-      setUbicaciones(u)
     } catch {
       setError("No se pudieron cargar los combos.")
     } finally {
       setCargando(false)
     }
-    const r = await precios
-    setPreciosBarra(r.ok ? r.valor : [])
-    setPreciosBarraError(!r.ok)
   }, [client, clubId])
 
   useEffect(() => {
@@ -121,10 +103,6 @@ export function CombosPage({ client, clubId }: Props) {
   const visibles = combos.filter((c) =>
     filtro === TODAS ? true : filtro === SIN_CATEGORIA ? c.category_id === null : c.category_id === filtro,
   )
-  const barras = (comboId: string) =>
-    ubicaciones.filter(
-      (u) => u.kind === "bar" && (u.active || preciosBarra.some((p) => p.product_id === comboId && p.location_id === u.id)),
-    )
 
   return (
     <div className="flex w-full max-w-6xl flex-col gap-4">
@@ -174,9 +152,6 @@ export function CombosPage({ client, clubId }: Props) {
                 <tbody>
                   {visibles.map((c) => {
                     const margen = aCentavos(c.price) - aCentavos(c.cost)
-                    const deBarra = preciosBarra
-                      .filter((p) => p.product_id === c.id)
-                      .map((p) => ({ ...p, barra: ubicaciones.find((u) => u.id === p.location_id)?.name ?? "Barra" }))
                     return (
                       <tr key={c.id} className={`border-t border-border align-top ${c.active ? "" : "text-muted-foreground"}`}>
                         <td className="p-3">
@@ -206,11 +181,6 @@ export function CombosPage({ client, clubId }: Props) {
                         <td className="p-3 text-right tabular-nums">{formatearMonto(c.cost)}</td>
                         <td className="p-3 text-right tabular-nums">
                           <div>{formatearMonto(c.price)}</div>
-                          {deBarra.map((p) => (
-                            <div key={p.id} className="text-xs text-muted-foreground">
-                              {p.barra}: {formatearMonto(p.price)}
-                            </div>
-                          ))}
                         </td>
                         <td className={`p-3 text-right tabular-nums ${margen < 0n ? "text-destructive" : ""}`}>
                           <div>{formatearMonto(deCentavos(margen))}</div>
@@ -308,34 +278,15 @@ export function CombosPage({ client, clubId }: Props) {
               categorias={categorias.filter((c) => c.active || c.id === editando.category_id)}
               categoriasCatalogo={categorias}
               extra={
-                <>
-                  <FotoProductoEditor
-                    client={client}
-                    clubId={clubId}
-                    producto={editando}
-                    onCambio={(actualizado) => {
-                      reemplazar(actualizado)
-                      setEditando(actualizado)
-                    }}
-                  />
-                  {preciosBarraError ? (
-                    <p className="text-sm text-destructive" role="alert">
-                      No se pudieron cargar los precios por barra.
-                    </p>
-                  ) : (
-                    <PreciosPorBarra
-                      key={`precios-${editando.id}-${aTexto(editando.price)}`}
-                      client={client}
-                      clubId={clubId}
-                      producto={editando}
-                      barras={barras(editando.id)}
-                      precios={preciosBarra}
-                      onGuardado={(delCombo) =>
-                        setPreciosBarra((prev) => [...prev.filter((p) => p.product_id !== editando.id), ...delCombo])
-                      }
-                    />
-                  )}
-                </>
+                <FotoProductoEditor
+                  client={client}
+                  clubId={clubId}
+                  producto={editando}
+                  onCambio={(actualizado) => {
+                    reemplazar(actualizado)
+                    setEditando(actualizado)
+                  }}
+                />
               }
               textoBoton="Guardar combo"
               onCancelar={() => setEditando(null)}
@@ -364,7 +315,7 @@ type ComboFormProps = {
   productos: Producto[]
   categorias: Categoria[] // para elegir la categoria del combo
   categoriasCatalogo: Categoria[] // para filtrar el catalogo
-  extra?: ReactNode // en Editar: foto y precio por barra
+  extra?: ReactNode // en Editar: la foto
   textoBoton: string
   onCancelar: () => void
   onGuardar: (r: { valor: Extract<ReturnType<typeof validarCombo>, { ok: true }>["valor"] }) => Promise<void>
@@ -446,9 +397,9 @@ function ComboForm({
     }
   }
 
-  // El catalogo y los editores de foto y precio por barra quedan FUERA del
-  // <form> del combo: un formulario anidado haria que "Guardar precios por
-  // barra" tambien guarde (y cierre) el combo.
+  // El catalogo y el editor de la foto quedan FUERA del <form> del combo:
+  // un formulario anidado haria que sus botones tambien guarden (y cierren)
+  // el combo.
   return (
     <div className={GRILLA_CATALOGO}>
       <CatalogoProductos

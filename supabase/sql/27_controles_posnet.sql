@@ -17,8 +17,8 @@
 --    distinto se marca: es el que sostiene los controles de Caja RRPP
 --    (descuento bajo costo, costo de los free y tope por noche).
 -- C) M3. Sustitucion: nombre, precio y costo del producto ENTREGADO los
---    copia la base del catalogo (precio de la barra que lo entrega si
---    tiene uno), como ya hacia con lo vendido. Regla 20.
+--    copia la base del catalogo (el precio del producto, uno solo para
+--    todas las barras), como ya hacia con lo vendido. Regla 20.
 -- D) Vista de control v_pos_upload_issues.
 -- =====================================================================
 BEGIN;
@@ -104,12 +104,10 @@ BEGIN
         RAISE EXCEPTION 'Se entrega un producto, no un combo' USING ERRCODE = 'check_violation';
     END IF;
 
-    -- Lo entregado: del catalogo, con el precio de la barra que lo entrega
-    -- si tiene uno (archivo 16). El aparato no decide estos valores.
-    SELECT p.name, p.cost, COALESCE(lp.price, p.price) AS price INTO v_sub
+    -- Lo entregado: del catalogo, con el precio del producto (uno solo
+    -- para todas las barras). El aparato no decide estos valores.
+    SELECT p.name, p.cost, p.price INTO v_sub
       FROM public.products p
-      LEFT JOIN public.product_location_prices lp
-             ON lp.product_id = p.id AND lp.club_id = p.club_id AND lp.location_id = NEW.location_id
      WHERE p.id = NEW.substitute_product_id AND p.club_id = NEW.club_id;
     IF FOUND THEN
         NEW.substitute_product_name := v_sub.name;

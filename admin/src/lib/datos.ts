@@ -3,7 +3,6 @@
 // (users no expone pin_hash, failed_attempts ni locked_until).
 import type { SupabaseClient } from "@supabase/supabase-js"
 import type { Monto } from "./formato"
-import type { PlanPreciosBarra, PrecioBarra } from "./precios-barra"
 import type { ComboItemGuardado, PlanComboItems, ValorCombo } from "./combos"
 import type { CondicionesPromocion, ValorPromocion, VigenciaPromocion } from "./promociones"
 import type { Actividad } from "./historial"
@@ -741,50 +740,6 @@ export async function actualizarCombo(
     )
   }
   return leerCombo(client, clubId, comboId)
-}
-
-// ---------------------------------------------------------------------
-// Precio por barra (archivo 16): sin fila, la barra cobra el general.
-// Cambiar = update del precio; quitar = borrar la fila. Queda auditado.
-// ---------------------------------------------------------------------
-const COLUMNAS_PRECIO_BARRA = "id, product_id, location_id, price"
-
-export async function listarPreciosBarra(client: SupabaseClient, clubId: string): Promise<PrecioBarra[]> {
-  return enCache(client, `precios_barra:${clubId}`, async () => {
-    return sinError<PrecioBarra[]>(
-      await client.from("product_location_prices").select(COLUMNAS_PRECIO_BARRA).eq("club_id", clubId),
-    )
-  })
-}
-
-// Devuelve los precios de barra del producto como quedaron.
-export async function aplicarPreciosBarra(
-  client: SupabaseClient,
-  clubId: string,
-  productoId: string,
-  plan: PlanPreciosBarra,
-): Promise<PrecioBarra[]> {
-  invalidarCache(client)
-  if (plan.borrar.length > 0) {
-    sinError(await client.from("product_location_prices").delete().in("id", plan.borrar))
-  }
-  for (const cambio of plan.actualizar) {
-    sinError(await client.from("product_location_prices").update({ price: cambio.price }).eq("id", cambio.id))
-  }
-  if (plan.insertar.length > 0) {
-    sinError(
-      await client
-        .from("product_location_prices")
-        .insert(plan.insertar.map((p) => ({ club_id: clubId, product_id: productoId, ...p }))),
-    )
-  }
-  return sinError<PrecioBarra[]>(
-    await client
-      .from("product_location_prices")
-      .select(COLUMNAS_PRECIO_BARRA)
-      .eq("club_id", clubId)
-      .eq("product_id", productoId),
-  )
 }
 
 // ---------------------------------------------------------------------

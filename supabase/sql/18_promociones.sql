@@ -13,8 +13,8 @@
 --   franja horaria (happy hour), mas el interruptor active.
 -- * Barras: sin barras elegidas vale en todas; con barras, solo en esas.
 --
--- Tipos (el descuento se calcula sobre el precio que cobra la caja, el
--- de su barra si tiene uno: archivo 16):
+-- Tipos (el descuento se calcula sobre el precio del producto, uno solo
+-- para todas las barras):
 --   percentage    descuento = ROUND(cantidad * precio * porcentaje / 100, 2)
 --   fixed_amount  descuento = cantidad * LEAST(monto, precio)   (por unidad)
 --   nxm           lleva N, paga M: descuento = floor(cantidad / N) * (N - M) * precio

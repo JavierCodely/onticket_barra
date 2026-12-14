@@ -113,7 +113,7 @@ Comprobar:
 docker run --rm -e DBURL postgres:17-alpine psql "$env:DBURL" -X -c "select count(*) as tablas_powersync from pg_publication_tables where pubname = 'powersync'" -c "select to_regclass('public.online_charges') as a29, to_regprocedure('private.online_bar_stock(uuid,uuid)') as a30, to_regclass('public.v_night_tax_by_method') as a31, to_regprocedure('private.online_rrpp_quote(uuid,uuid,jsonb,text,numeric)') as a33, pg_get_functiondef('private.online_charge_create(uuid,uuid,jsonb,numeric,text,numeric,text)'::regprocedure) like '%Archivo 34%' as a34, to_regclass('public.v_dashboard_nights') as a35, to_regclass('public.idx_sales_club_online_ticket') as a36" -c "select count(*) as metodos_de_pago from public.payment_methods where active"
 ```
 
-Tiene que dar `tablas_powersync = 28`, las columnas `a29` a `a33`, `a35` y `a36` **con nombre** (ninguna vacía), `a34 = t` y `metodos_de_pago = 4` (PIX, Transferencia, Efectivo y Mercado Pago).
+Tiene que dar `tablas_powersync = 27`, las columnas `a29` a `a33`, `a35` y `a36` **con nombre** (ninguna vacía), `a34 = t` y `metodos_de_pago = 4` (PIX, Transferencia, Efectivo y Mercado Pago).
 
 <details>
 <summary>Alternativa sin Docker: SQL Editor</summary>
@@ -323,13 +323,13 @@ La barra y la Caja online no lo usan. Se configura en <https://dashboard.powersy
 
 1. **Create instance**, en una región cercana a Supabase.
 2. **Database connection** → **Supabase** → configuración guiada. Crea un usuario de replicación `powersync_<algo>`; su contraseña va a tu gestor de claves. Host de la conexión directa, base `postgres`, SSL `verify-full`.
-3. La configuración guiada **publica todas las tablas**. Dejá solo las 28 de Onticket:
+3. La configuración guiada **publica todas las tablas**. Dejá solo las 27 de Onticket:
 
 ```powershell
 docker run --rm -e DBURL -v "${PWD}/supabase:/supabase:ro" postgres:17-alpine psql "$env:DBURL" -X -v ON_ERROR_STOP=1 -f /supabase/powersync_publicacion.sql
 ```
 
-   Tiene que mostrar `28` y ninguna fila en la segunda consulta. Si PowerSync dice `permission denied for table <tabla>` (una tabla creada después de conectarlo), dale lectura:
+   Tiene que mostrar `27` y ninguna fila en la segunda consulta. Si PowerSync dice `permission denied for table <tabla>` (una tabla creada después de conectarlo), dale lectura:
 
 ```powershell
 $TABLA = "<tabla>"

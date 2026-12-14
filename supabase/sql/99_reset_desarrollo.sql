@@ -54,7 +54,6 @@ DROP VIEW IF EXISTS
     public.v_club_activity,
     public.v_sale_promotion_issues,
     public.v_promotions_status,
-    public.v_register_product_prices,
     public.v_sales_outside_night,
     public.v_night_stock_summary,
     public.v_night_register_summary,
@@ -87,7 +86,6 @@ DROP TABLE IF EXISTS
     public.promotion_locations,
     public.sale_item_components,
     public.combo_items,
-    public.product_location_prices,
     public.staff_assignments,
     public.cash_register_floats,
     public.night_stock_snapshots,
@@ -205,8 +203,6 @@ DROP FUNCTION IF EXISTS private.combo_items_after_change();
 DROP FUNCTION IF EXISTS private.combo_price_guard();
 DROP FUNCTION IF EXISTS private.combo_item_check();
 DROP FUNCTION IF EXISTS private.product_kind_fixed();
-DROP FUNCTION IF EXISTS private.product_location_price_audit();
-DROP FUNCTION IF EXISTS private.product_location_price_check();
 DROP FUNCTION IF EXISTS private.users_role_change_assignment();
 DROP FUNCTION IF EXISTS private.staff_assignment_audit();
 DROP FUNCTION IF EXISTS private.staff_assignment_user_fixed();

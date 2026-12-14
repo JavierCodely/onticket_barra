@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
 import { FiltroCategorias, SIN_CATEGORIA, TODAS } from "@/features/club/FiltroCategorias"
-import { PreciosPorBarra } from "@/features/club/PreciosPorBarra"
 import { Selector } from "@/features/club/Selector"
 import { Campo } from "@/features/clubs/ClubsPage"
 import {
@@ -22,7 +21,6 @@ import {
   crearDeposito,
   crearProducto,
   listarCategorias,
-  listarPreciosBarra,
   listarProductos,
   listarSaldos,
   listarUbicaciones,
@@ -38,7 +36,6 @@ import { controlarCosto, notaDeCompra, unidadesDeCompra, validarPorCaja, type Mo
 import { formatearMonto, valorEditable } from "@/lib/formato"
 import { useTelefono } from "@/hooks/use-telefono"
 import { estadoStock, filtrarYOrdenar, margenDe, OPCIONES_ORDEN, type OrdenProductos } from "@/lib/productos-lista"
-import type { PrecioBarra } from "@/lib/precios-barra"
 import {
   TIPOS_FOTO,
   validarFoto,
@@ -68,8 +65,6 @@ export function ProductosPage({ client, clubId }: Props) {
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([])
   const [saldos, setSaldos] = useState<Saldo[]>([])
-  const [preciosBarra, setPreciosBarra] = useState<PrecioBarra[]>([])
-  const [preciosBarraError, setPreciosBarraError] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [formulario, setFormulario] = useState<Formulario>(null)
@@ -82,11 +77,6 @@ export function ProductosPage({ client, clubId }: Props) {
   const [ocultarInhabilitados, setOcultarInhabilitados] = useState(false)
 
   const cargar = useCallback(async () => {
-    // En paralelo con el resto; si falla, la lista se ve igual.
-    const precios = listarPreciosBarra(client, clubId).then(
-      (valor) => ({ ok: true as const, valor }),
-      () => ({ ok: false as const, valor: [] }),
-    )
     setCargando(true)
     setError(null)
     try {
@@ -105,9 +95,6 @@ export function ProductosPage({ client, clubId }: Props) {
     } finally {
       setCargando(false)
     }
-    const r = await precios
-    setPreciosBarra(r.ok ? r.valor : [])
-    setPreciosBarraError(!r.ok)
   }, [client, clubId])
 
   useEffect(() => {
@@ -115,19 +102,6 @@ export function ProductosPage({ client, clubId }: Props) {
   }, [cargar])
 
   const depositos = ubicaciones.filter((u) => u.kind === "storage" && u.active)
-  // Barras para el precio especial: las activas, y las inactivas que ya
-  // tienen un precio de este producto (para poder quitarlo).
-  const barrasConPrecio = (productoId: string) =>
-    ubicaciones.filter(
-      (u) =>
-        u.kind === "bar" &&
-        (u.active || preciosBarra.some((p) => p.product_id === productoId && p.location_id === u.id)),
-    )
-  const preciosDe = (productoId: string) =>
-    preciosBarra
-      .filter((p) => p.product_id === productoId)
-      .map((p) => ({ ...p, barra: ubicaciones.find((u) => u.id === p.location_id)?.name ?? "Barra" }))
-      .sort((a, b) => a.barra.localeCompare(b.barra))
   // El saldo lo calcula la base (trigger): se vuelve a leer, nunca se suma aca.
   const enDeposito = (productoId: string) =>
     saldos
@@ -258,24 +232,6 @@ export function ProductosPage({ client, clubId }: Props) {
                   }}
                 />
               )}
-              {editando &&
-                (preciosBarraError ? (
-                  <p className="text-sm text-destructive" role="alert">
-                    No se pudieron cargar los precios por barra.
-                  </p>
-                ) : (
-                  <PreciosPorBarra
-                    key={`precios-${editando.id}`}
-                    client={client}
-                    clubId={clubId}
-                    producto={editando}
-                    barras={barrasConPrecio(editando.id)}
-                    precios={preciosBarra}
-                    onGuardado={(delProducto) =>
-                      setPreciosBarra((prev) => [...prev.filter((p) => p.product_id !== editando.id), ...delProducto])
-                    }
-                  />
-                ))}
             </div>
             <div className="flex min-w-0 flex-col gap-4">
               {editando && (
@@ -358,7 +314,6 @@ export function ProductosPage({ client, clubId }: Props) {
             hayBusqueda={busqueda.trim() !== "" || ocultarInhabilitados}
             categorias={categorias}
             enDeposito={enDeposito}
-            preciosDe={preciosDe}
             puedeCargar={depositos.length > 0}
             onEditar={setEditando}
             onCargar={setCargaDeposito}
@@ -420,7 +375,6 @@ type PropsLista = {
   hayBusqueda: boolean
   categorias: Categoria[]
   enDeposito: (productoId: string) => number
-  preciosDe: (productoId: string) => (PrecioBarra & { barra: string })[]
   puedeCargar: boolean
   onEditar: (p: Producto) => void
   onCargar: (p: Producto) => void
@@ -606,7 +560,7 @@ function TablaProductos(props: PropsLista) {
   )
 }
 
-function TablaEscritorio({ productos, categorias, enDeposito, preciosDe, puedeCargar, onEditar, onCargar, onAlternarActivo }: PropsLista) {
+function TablaEscritorio({ productos, categorias, enDeposito, puedeCargar, onEditar, onCargar, onAlternarActivo }: PropsLista) {
   const nombreCategoria = (id: string | null) => categorias.find((c) => c.id === id)?.name ?? "—"
   return (
     // El scroll horizontal queda dentro de la tabla, nunca en la pagina (regla 28).
@@ -649,11 +603,6 @@ function TablaEscritorio({ productos, categorias, enDeposito, preciosDe, puedeCa
                 <td className="p-3 text-right tabular-nums">{formatearMonto(p.cost)}</td>
                 <td className="p-3 text-right tabular-nums">
                   <div className="font-medium">{formatearMonto(p.price)}</div>
-                  {preciosDe(p.id).map((pb) => (
-                    <div key={pb.id} className="text-xs text-muted-foreground">
-                      {pb.barra}: {formatearMonto(pb.price)}
-                    </div>
-                  ))}
                 </td>
                 <td className="p-3 text-right">
                   <Margen price={p.price} cost={p.cost} />
@@ -684,7 +633,7 @@ function TablaEscritorio({ productos, categorias, enDeposito, preciosDe, puedeCa
 
 // Telefono: una tarjeta por producto con foto, precios, margen, stock y
 // botones grandes. Las mismas funciones que la tabla (regla 28).
-function TarjetasProductos({ productos, categorias, enDeposito, preciosDe, puedeCargar, onEditar, onCargar, onAlternarActivo }: PropsLista) {
+function TarjetasProductos({ productos, categorias, enDeposito, puedeCargar, onEditar, onCargar, onAlternarActivo }: PropsLista) {
   const nombreCategoria = (id: string | null) => categorias.find((c) => c.id === id)?.name ?? "Sin categoría"
   return (
     <ul className="flex flex-col gap-3" aria-label="Productos" data-testid="productos-tarjetas">
@@ -727,15 +676,6 @@ function TarjetasProductos({ productos, categorias, enDeposito, preciosDe, puede
                 </dd>
               </div>
             </dl>
-            {preciosDe(p.id).length > 0 && (
-              <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                {preciosDe(p.id).map((pb) => (
-                  <span key={pb.id}>
-                    {pb.barra}: {formatearMonto(pb.price)}
-                  </span>
-                ))}
-              </div>
-            )}
             <Acciones
               p={p}
               cargable={cargable}

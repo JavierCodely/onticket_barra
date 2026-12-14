@@ -214,13 +214,6 @@ mutate "asignaciones de otro club visibles" sql/15_asignaciones_personal.sql \
 mutate "cambio de rol mantiene la asignacion" sql/24_caja_rrpp.sql \
     "        DELETE FROM public.staff_assignments a WHERE a.user_id = NEW.id AND a.club_id = NEW.club_id;" ""
 
-# ---- Precio por barra ------------------------------------------------
-mutate "precio de barra en un deposito" sql/16_precios_por_barra.sql     "                      AND l.kind = 'bar' AND l.deleted_at IS NULL) THEN"     "                      AND l.deleted_at IS NULL) THEN"
-mutate "precios de barra de otro club visibles" sql/16_precios_por_barra.sql     "CREATE POLICY product_location_prices_select ON public.product_location_prices
-    FOR SELECT TO authenticated USING (club_id IN (SELECT private.visible_club_ids()));"     "CREATE POLICY product_location_prices_select ON public.product_location_prices
-    FOR SELECT TO authenticated USING (true);"
-mutate "caja de la barra VIP cobra el precio general" sql/16_precios_por_barra.sql     "       COALESCE(plp.price, p.price)  AS effective_price"     "       p.price                       AS effective_price"
-mutate "precio de barra sin auditoria" sql/16_precios_por_barra.sql     "        CASE TG_OP WHEN 'INSERT' THEN 'product_price.bar_set'"     "        CASE TG_OP WHEN 'INSERT' THEN 'product_price.set'"
 
 # ---- Combos ---------------------------------------------------------
 mutate "combo con precio escrito a mano" sql/17_combos.sql \
@@ -482,8 +475,8 @@ mutate "el costo del catalogo lo decide quien inserta" $F27 \
     "    IF NEW.catalog_unit_cost IS NOT NULL THEN RETURN NEW; END IF;\n    NEW.catalog_unit_cost := (SELECT p.cost"
 mutate "sustitucion: el costo del entregado lo dice la barra" $F27 \
     "        NEW.substitute_unit_cost    := v_sub.cost;" ""
-mutate "sustitucion: sin precio de barra" $F27 \
-    "SELECT p.name, p.cost, COALESCE(lp.price, p.price) AS price INTO v_sub" "SELECT p.name, p.cost, p.price AS price INTO v_sub"
+mutate "sustitucion: precio del entregado inventado" $F27 \
+    "    SELECT p.name, p.cost, p.price INTO v_sub" "    SELECT p.name, p.cost, 1::numeric AS price INTO v_sub"
 
 F28=sql/28_recargas_barra.sql
 mutate "recarga desde la barra sin mover el stock" $F28 \
@@ -543,8 +536,9 @@ mutate "la cuenta de Mercado Pago se modifica" $F29 \
 mutate "el panel lee las credenciales de Mercado Pago" $F29 \
     "GRANT EXECUTE ON FUNCTION private.mp_credentials_for(uuid) TO service_role;" \
     "GRANT EXECUTE ON FUNCTION private.mp_credentials_for(uuid) TO service_role, authenticated;"
-mutate "la caja online cobra el precio general y no el de su barra" $F29 \
-    "p.cost, COALESCE(plp.price, p.price) AS unit_price" "p.cost, p.price AS unit_price"
+mutate "la caja online cotiza con otro precio" $F29 \
+    "SELECT q.product_id, q.quantity, p.name, p.cost, p.price AS unit_price" \
+    "SELECT q.product_id, q.quantity, p.name, p.cost, p.cost AS unit_price"
 mutate "la caja online no aplica promociones" $F29 "         WHERE x.discount > 0\n" "         WHERE false\n"
 mutate "promocion de otra barra en la caja online" $F29 \
     "               AND (NOT EXISTS (SELECT 1 FROM public.promotion_locations pl WHERE pl.promotion_id = pm.id)" \

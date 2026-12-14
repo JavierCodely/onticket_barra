@@ -336,9 +336,10 @@ COMMENT ON FUNCTION private.online_cashier(uuid) IS
 -- F) COTIZACION: precio, promocion e impuestos los pone la base
 -- =====================================================================
 -- p_items: [{"product_id": uuid, "quantity": n}, ...]. Los repetidos se
--- suman. Devuelve {"lines": [...], "total": "..."} con el precio de la
--- caja (el de su barra si hay, archivo 16) y la promocion vigente de
--- mayor descuento (reglas 34 y 35) en la hora local del club.
+-- suman. Devuelve {"lines": [...], "total": "..."} con el precio del
+-- producto (uno solo para todas las barras) y la promocion vigente de
+-- mayor descuento (reglas 34 y 35) en la hora local del club. La barra de
+-- la caja se usa para las promociones con barras elegidas.
 CREATE OR REPLACE FUNCTION private.online_quote(
     p_club_id          uuid,
     p_cash_register_id uuid,
@@ -394,12 +395,10 @@ BEGIN
          GROUP BY 1
     ),
     prod AS (
-        SELECT q.product_id, q.quantity, p.name, p.cost, COALESCE(plp.price, p.price) AS unit_price
+        SELECT q.product_id, q.quantity, p.name, p.cost, p.price AS unit_price
           FROM pedidos q
           JOIN public.products p
             ON p.id = q.product_id AND p.club_id = p_club_id AND p.active AND p.deleted_at IS NULL
-          LEFT JOIN public.product_location_prices plp
-            ON plp.product_id = p.id AND plp.location_id = v_location AND plp.club_id = p_club_id
     ),
     promo AS (
         SELECT DISTINCT ON (x.product_id) x.product_id, x.promotion_id, x.promotion_name, x.discount
@@ -451,7 +450,7 @@ BEGIN
 END;
 $$;
 COMMENT ON FUNCTION private.online_quote(uuid, uuid, jsonb, timestamptz) IS
-    'Lineas y total de un carrito de la Caja online con el precio de la caja y la mejor promocion vigente.';
+    'Lineas y total de un carrito de la Caja online con el precio del producto y la mejor promocion vigente.';
 
 -- Impuestos del carrito (reglas 21 a 23): impuestos activos del club con
 -- al menos un metodo pagado; porcentaje sobre el total, fijo una vez; los

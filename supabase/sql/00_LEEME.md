@@ -23,7 +23,6 @@ Pegá cada archivo **completo** en Supabase → **SQL Editor** → **Run**, uno 
 | 13 | `13_categorias.sql` | Categorías de producto por club (con "Vaso" en todos) |
 | 14 | `14_fotos_productos.sql` | Fotos de productos: bucket de Storage público de solo lectura, permisos por club |
 | 15 | `15_asignaciones_personal.sql` | Asignación de personal: cajero a una caja, bartender a una barra |
-| 16 | `16_precios_por_barra.sql` | Precio de un producto por barra (`product_location_prices`) y precio que cobra cada caja (`v_register_product_prices`) |
 | 17 | `17_combos.sql` | Combos: `products.kind`, `combo_items` (cantidad y precio individual), precio y costo calculados, foto de la composicion al vender (`sale_item_components`), stock de sus productos y sustitucion dentro del combo |
 | 18 | `18_promociones.sql` | Promociones sobre un producto (porcentaje, monto fijo por unidad, NxM) con vigencia (fechas y dias de la jornada, franja horaria) y barras; descuento y foto en `sale_items`; controles y reportes con el descuento |
 | 19 | `19_historial_y_perfil.sql` | Perfil del administrador (nombre, apellido, telefono; `full_name` lo arma la base), `club_admin_names` (solo el nombre, para el encargado) e historial de cambios: `v_club_activity`, `club_activity` y `club_activity_by_day` (dias en la zona horaria del club) |
